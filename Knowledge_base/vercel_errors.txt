@@ -1,0 +1,884 @@
+==================================================
+ERROR_ID: VERCEL_001
+TECHNOLOGY: Vercel
+CATEGORY: Build Command Error
+ERROR_NAME: Command "npm run build" exited with 1
+ERROR_MESSAGE:
+Error: Command "npm run build" exited with 1
+DESCRIPTION:
+The build command failed on Vercel's build machine. This line is only a summary; the real cause is printed earlier in the build logs.
+POSSIBLE_CAUSES:
+1. Code or type errors that the local dev server tolerated but the production build rejects (TypeScript errors, ESLint errors configured to fail builds).
+2. Missing environment variables required at build time.
+3. Dependencies used in code but missing from package.json (installed globally or only locally).
+4. Case-sensitive import paths (see VERCEL_011).
+5. Different Node.js version than locally.
+DIAGNOSTIC_STEPS:
+1. Open the deployment > Build Logs and scroll up to the first error.
+2. Reproduce locally with a clean install and production build:
+   npm ci
+   npm run build
+3. Compare Node.js versions: node -v locally vs the Node.js Version in Project Settings.
+SOLUTIONS:
+1. Fix the first reported error, then rebuild.
+2. Add missing dependencies: npm install <package> (commit package.json and the lockfile).
+3. Add required environment variables in Project Settings > Environment Variables and redeploy.
+4. Align the Node.js version (engines field or Project Settings).
+INCORRECT_CODE:
+Not Applicable
+CORRECT_CODE:
+[CODE: json]
+{
+  "scripts": { "build": "vite build" },
+  "engines": { "node": "22.x" }
+}
+[/CODE]
+PREVENTION:
+Run npm ci && npm run build locally or in CI before pushing, and commit lockfiles.
+KEYWORDS:
+Vercel build failed, Command npm run build exited with 1, build logs, deployment failed, production build error, npm ci, exit code 1
+APPLICABLE_VERSIONS:
+All Vercel projects; behavior depends on the framework preset and Node.js version.
+SOURCE:
+https://vercel.com/docs/deployments/troubleshoot-a-build
+https://vercel.com/docs/builds/configure-a-build
+==================================================
+ERROR_ID: VERCEL_002
+TECHNOLOGY: Vercel
+CATEGORY: Incorrect Root Directory
+ERROR_NAME: package.json not found (wrong Root Directory)
+ERROR_MESSAGE:
+npm error code ENOENT
+npm error syscall open
+npm error path /vercel/path0/package.json
+npm error enoent Could not read package.json: Error: ENOENT: no such file or directory, open '/vercel/path0/package.json'
+(Representative; similar errors appear for missing requirements.txt or framework config.)
+DESCRIPTION:
+Vercel builds from the repository root by default. If the app lives in a subfolder (for example frontend/ or client/), Vercel cannot find package.json or detects the wrong framework.
+POSSIBLE_CAUSES:
+1. Repository contains frontend/ and backend/ folders, but Root Directory is not set.
+2. The project was moved into a subfolder after the Vercel project was created.
+3. Monorepo with multiple apps.
+DIAGNOSTIC_STEPS:
+1. Check the repository structure on GitHub/GitLab.
+2. Check Project Settings > Build and Deployment > Root Directory.
+3. In build logs, check which framework was detected.
+SOLUTIONS:
+1. Set Root Directory to the app folder (for example frontend) in Project Settings and redeploy.
+2. With the CLI, run vercel from inside the app folder or link the project with the correct root.
+3. For separate frontend and backend, create two Vercel projects from the same repository, each with its own Root Directory.
+INCORRECT_CODE:
+[CODE: text]
+repo/
+  frontend/package.json
+  backend/package.json
+Root Directory: (empty)  -> Vercel looks for repo/package.json
+[/CODE]
+CORRECT_CODE:
+[CODE: text]
+Project "web": Root Directory = frontend
+Project "api": Root Directory = backend
+[/CODE]
+PREVENTION:
+Decide repository layout early and configure Root Directory when creating the Vercel project.
+KEYWORDS:
+Vercel root directory, Could not read package.json, /vercel/path0, ENOENT package.json, subfolder deployment, frontend backend folders, framework not detected
+APPLICABLE_VERSIONS:
+All Vercel projects.
+SOURCE:
+https://vercel.com/docs/deployments/configure-a-build#root-directory
+https://vercel.com/docs/monorepos
+==================================================
+ERROR_ID: VERCEL_003
+TECHNOLOGY: Vercel
+CATEGORY: Build Configuration Error
+ERROR_NAME: No Output Directory found after the Build completed
+ERROR_MESSAGE:
+Error: No Output Directory named "dist" found after the Build completed. You can configure the Output Directory in your Project Settings.
+(Representative wording; the directory name varies: "public", "build", "dist".)
+DESCRIPTION:
+The build succeeded, but Vercel could not find the folder it expected to serve. The framework preset or Output Directory setting does not match where the build writes files.
+POSSIBLE_CAUSES:
+1. Framework preset set to "Other" or the wrong framework.
+2. Vite outputs dist/ but Output Directory is set to build/ (Create React App default) or public/.
+3. Custom outDir in vite.config or a different build tool.
+4. Build command overridden with a command that does not build (for example echo).
+DIAGNOSTIC_STEPS:
+1. Run npm run build locally and see which folder is created.
+2. Check Project Settings > Framework Preset, Build Command and Output Directory.
+3. Check vite.config (build.outDir) or other tool configuration.
+SOLUTIONS:
+1. Select the correct Framework Preset (Vite, Next.js, Create React App).
+2. Override Output Directory to match the real folder (dist for Vite, build for CRA).
+3. Or set outputDirectory in vercel.json.
+INCORRECT_CODE:
+[CODE: json]
+{ "outputDirectory": "build" }
+[/CODE]
+CORRECT_CODE:
+[CODE: json]
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist"
+}
+[/CODE]
+PREVENTION:
+Use framework presets and avoid overriding build settings unless needed.
+KEYWORDS:
+No Output Directory named dist found, Output Directory, Framework Preset, Vite dist, CRA build folder, outputDirectory vercel.json, build completed but nothing served
+APPLICABLE_VERSIONS:
+All Vercel projects.
+SOURCE:
+https://vercel.com/docs/deployments/configure-a-build#output-directory
+https://vercel.com/docs/project-configuration
+==================================================
+ERROR_ID: VERCEL_004
+TECHNOLOGY: Vercel
+CATEGORY: Environment Variable Configuration
+ERROR_NAME: Environment variables undefined on Vercel
+ERROR_MESSAGE:
+No single error message. Symptoms: API calls go to "undefined/api", database connection errors (for example MongoParseError: Invalid scheme), or features work locally but not after deployment.
+DESCRIPTION:
+Local .env files are not uploaded to Vercel (and should not be committed). Variables must be added in Project Settings for each environment, and a new deployment is needed for changes to take effect.
+POSSIBLE_CAUSES:
+1. Variables not added in Project Settings > Environment Variables.
+2. Variable added only for Production but used in Preview (or the reverse).
+3. No redeploy after adding or changing variables.
+4. Frontend variable missing its framework prefix (VITE_, NEXT_PUBLIC_), so it is not exposed to browser code.
+5. Using localhost URLs in production variables.
+DIAGNOSTIC_STEPS:
+1. Check Project Settings > Environment Variables and the selected environments.
+2. Pull variables locally to compare: vercel env pull .env.local
+3. Log whether a variable is defined in a serverless function (not its value).
+SOLUTIONS:
+1. Add variables for the correct environments and redeploy.
+2. Use correct prefixes for browser-exposed variables, and keep secrets in server-only variables without public prefixes.
+3. Point frontend API URLs to the deployed backend, not localhost.
+INCORRECT_CODE:
+[CODE: text]
+.env (local only): VITE_API_URL=http://localhost:5000
+Vercel: no variables set -> frontend calls undefined/api/users
+[/CODE]
+CORRECT_CODE:
+[CODE: text]
+Vercel > Project Settings > Environment Variables
+VITE_API_URL = https://api.example.com   (Production, Preview)
+MONGO_URI     = (secret value)          (Production) -> Redeploy
+[/CODE]
+PREVENTION:
+Keep a .env.example listing all required variables and validate them at build or startup.
+KEYWORDS:
+Vercel environment variables undefined, env not working Vercel, redeploy after env change, VITE_ prefix, NEXT_PUBLIC_, vercel env pull, Production Preview Development
+APPLICABLE_VERSIONS:
+All Vercel projects.
+SOURCE:
+https://vercel.com/docs/environment-variables
+https://vercel.com/docs/cli/env
+==================================================
+ERROR_ID: VERCEL_005
+TECHNOLOGY: Vercel
+CATEGORY: 404 and Routing Error
+ERROR_NAME: 404: NOT_FOUND on page refresh (SPA routing)
+ERROR_MESSAGE:
+404: NOT_FOUND
+Code: NOT_FOUND
+ID: <region>::<request-id>
+DESCRIPTION:
+A single-page application (React Router, Vue Router) handles routes in the browser. When the user refreshes /dashboard or opens it directly, Vercel looks for a file at that path, finds none and returns 404.
+POSSIBLE_CAUSES:
+1. No rewrite sending unknown paths to index.html for a Vite or CRA app.
+2. Wrong Output Directory, so even index.html is missing.
+3. Deployment points to the wrong project or branch.
+DIAGNOSTIC_STEPS:
+1. Check whether / works but /dashboard fails on refresh (SPA rewrite missing).
+2. If / also returns 404, check Output Directory and build logs (see VERCEL_003).
+3. Check the deployment's Source tab to see output files.
+SOLUTIONS:
+1. Add a rewrite in vercel.json at the project root (the Root Directory). Static files are served first, so assets still work.
+2. Next.js handles routing automatically and does not need this rewrite.
+INCORRECT_CODE:
+Not Applicable
+CORRECT_CODE:
+[CODE: json]
+{
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
+[/CODE]
+PREVENTION:
+Add the SPA rewrite whenever deploying a client-side routed app, and test deep links after each deployment.
+KEYWORDS:
+Vercel 404 NOT_FOUND, refresh 404, React Router Vercel, SPA rewrite, vercel.json rewrites index.html, deep link 404, client-side routing
+APPLICABLE_VERSIONS:
+All Vercel projects using static SPA frameworks (Vite, CRA, Vue CLI).
+SOURCE:
+https://vercel.com/docs/errors/NOT_FOUND
+https://vercel.com/docs/rewrites
+https://vercel.com/docs/frameworks/frontend/vite#using-vite-to-make-spas
+==================================================
+ERROR_ID: VERCEL_006
+TECHNOLOGY: Vercel
+CATEGORY: Serverless Function Error
+ERROR_NAME: 500: FUNCTION_INVOCATION_FAILED
+ERROR_MESSAGE:
+500: INTERNAL_SERVER_ERROR
+Code: FUNCTION_INVOCATION_FAILED
+DESCRIPTION:
+A Vercel Function crashed or threw an unhandled exception during the request. The real error is in the function's runtime logs.
+POSSIBLE_CAUSES:
+1. Unhandled exception or promise rejection in the handler.
+2. Missing environment variables in production.
+3. Module import errors (ESM/CommonJS mismatch, missing dependency, file not included in the bundle).
+4. Database connection failure (IP access list, wrong URI).
+5. Code that calls app.listen() or expects a long-running server instead of exporting a handler.
+DIAGNOSTIC_STEPS:
+1. Open Project > Logs (runtime logs), filter by the function path and read the stack trace.
+2. Reproduce locally with: vercel dev
+3. Check that required env vars exist for this environment.
+SOLUTIONS:
+1. Fix the exception shown in logs and add try/catch with proper error responses.
+2. Add missing env vars and redeploy.
+3. Export a handler or app as required by the runtime (see VERCEL_008).
+4. Use includeFiles in vercel.json function configuration when the function reads files that are not imported.
+INCORRECT_CODE:
+[CODE: javascript]
+// api/users.js
+export default async function handler(req, res) {
+  const users = await db.query('SELECT * FROM users'); // unhandled rejection
+  res.json(users);
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+export default async function handler(req, res) {
+  try {
+    const users = await db.query('SELECT * FROM users');
+    res.status(200).json(users);
+  } catch (err) {
+    console.error('users handler failed:', err);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+}
+[/CODE]
+PREVENTION:
+Handle errors in every function, validate configuration and check runtime logs after each deployment.
+KEYWORDS:
+FUNCTION_INVOCATION_FAILED, 500 INTERNAL_SERVER_ERROR Vercel, serverless function crashed, Vercel runtime logs, vercel dev, unhandled exception, function logs
+APPLICABLE_VERSIONS:
+All Vercel Functions runtimes (Node.js, Python, Go, Ruby).
+SOURCE:
+https://vercel.com/docs/errors/FUNCTION_INVOCATION_FAILED
+https://vercel.com/docs/logs/runtime
+==================================================
+ERROR_ID: VERCEL_007
+TECHNOLOGY: Vercel
+CATEGORY: Function Execution Timeout
+ERROR_NAME: 504: FUNCTION_INVOCATION_TIMEOUT
+ERROR_MESSAGE:
+504: GATEWAY_TIMEOUT
+Code: FUNCTION_INVOCATION_TIMEOUT
+DESCRIPTION:
+The function did not finish (send a response) before its maximum duration. The limit depends on the plan, whether Fluid compute is enabled and the configured maxDuration.
+POSSIBLE_CAUSES:
+1. The handler never sends a response (missing res.end/res.json or a hanging promise).
+2. Slow database or external API calls, or a database that rejects connections and the driver waits.
+3. Long-running jobs (video processing, large AI calls) in a request-response function.
+4. maxDuration lower than the work needs.
+DIAGNOSTIC_STEPS:
+1. Check runtime logs for the function and where execution stops.
+2. Add timing logs around external calls.
+3. Check database connectivity from Vercel (IP access lists, see VERCEL_019).
+4. Check the current duration limits for your plan in the Vercel docs.
+SOLUTIONS:
+1. Ensure every code path sends a response.
+2. Set timeouts on external calls and fail fast.
+3. Increase maxDuration within plan limits.
+4. Move long work to background jobs or queues, or stream responses.
+INCORRECT_CODE:
+[CODE: javascript]
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return; // never responds: request hangs until timeout
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: json]
+{ "functions": { "api/report.js": { "maxDuration": 60 } } }
+[/CODE]
+[CODE: javascript]
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
+  const r = await fetch(process.env.REPORT_API, { signal: AbortSignal.timeout(20000) });
+  res.status(200).json(await r.json());
+}
+[/CODE]
+PREVENTION:
+Design functions to respond quickly, set timeouts on all I/O and keep long-running tasks out of request handlers.
+KEYWORDS:
+FUNCTION_INVOCATION_TIMEOUT, 504 GATEWAY_TIMEOUT, Vercel function timeout, maxDuration, Fluid compute, long running function, hanging request
+APPLICABLE_VERSIONS:
+All Vercel plans; default and maximum durations differ by plan and Fluid compute setting and change over time, so verify the current limits in the documentation.
+SOURCE:
+https://vercel.com/docs/errors/FUNCTION_INVOCATION_TIMEOUT
+https://vercel.com/docs/functions/configuring-functions/duration
+==================================================
+ERROR_ID: VERCEL_008
+TECHNOLOGY: Vercel / Express.js
+CATEGORY: Frontend and Backend Deployment Mistake
+ERROR_NAME: Express app with app.listen() not working on Vercel
+ERROR_MESSAGE:
+No single error message. Symptoms: 404 for API routes, FUNCTION_INVOCATION_FAILED, or FUNCTION_INVOCATION_TIMEOUT for an Express backend that works locally.
+DESCRIPTION:
+Vercel runs backend code as functions, not as a permanently running server you start yourself. Vercel supports Express by detecting an exported app; code that only calls app.listen() and exports nothing may not be wired to requests correctly.
+POSSIBLE_CAUSES:
+1. The Express app is not exported.
+2. Entry file is in an unexpected location without configuration.
+3. Routes rely on in-memory state or local file writes that do not persist between invocations.
+DIAGNOSTIC_STEPS:
+1. Check the entry file and whether it exports the app.
+2. Check build logs for detected framework or functions.
+3. Test locally with vercel dev.
+SOLUTIONS:
+1. Export the app as the default export and call listen() only for local development.
+2. Follow the current Vercel Express guide for the expected entry file locations (for example app.js, index.js, server.js or src/ variants), or place a handler in api/index.js that exports the app.
+3. Store state in a database or cache, not in memory or local files.
+INCORRECT_CODE:
+[CODE: javascript]
+const app = express();
+app.get('/api/health', (req, res) => res.json({ ok: true }));
+app.listen(5000); // nothing exported
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+import express from 'express';
+const app = express();
+app.get('/api/health', (req, res) => res.json({ ok: true }));
+if (process.env.NODE_ENV !== 'production') {
+  app.listen(process.env.PORT || 5000);
+}
+export default app;
+[/CODE]
+PREVENTION:
+Keep the Express app definition separate from server startup and design APIs to be stateless.
+KEYWORDS:
+Express on Vercel, app.listen Vercel, export default app, serverless Express, api/index.js, Vercel backend 404, stateless functions
+APPLICABLE_VERSIONS:
+Current Vercel Node.js runtime; Express zero-configuration support was added in 2025. Older projects use the api/ directory pattern.
+SOURCE:
+https://vercel.com/docs/frameworks/backend/express
+https://vercel.com/docs/functions
+==================================================
+ERROR_ID: VERCEL_009
+TECHNOLOGY: Vercel
+CATEGORY: CORS Configuration
+ERROR_NAME: CORS errors between Vercel frontend and backend
+ERROR_MESSAGE:
+Access to fetch at 'https://my-api.vercel.app/api/login' from origin 'https://my-web.vercel.app' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: No 'Access-Control-Allow-Origin' header is present on the requested resource.
+DESCRIPTION:
+Separate Vercel projects have different origins. The backend must return CORS headers for the frontend origin, including on OPTIONS preflight requests, or the frontend can call the backend through a same-origin rewrite.
+POSSIBLE_CAUSES:
+1. Backend CORS configuration only allows http://localhost:5173.
+2. Preview deployments have changing URLs that are not allowed.
+3. The function crashes (500) and the error response lacks CORS headers.
+4. Deployment Protection returns a 401 login page on preview backends (see VERCEL_020).
+DIAGNOSTIC_STEPS:
+1. Check the response status and headers of the OPTIONS and actual requests in DevTools.
+2. Check backend runtime logs for errors.
+3. Compare allowed origins with the exact frontend URL.
+SOLUTIONS:
+1. Configure CORS in the backend code (cors package for Express) with the production frontend origin from an environment variable.
+2. Or add headers in vercel.json for the API routes (static configuration only; it cannot echo dynamic origins).
+3. Or avoid CORS: add a rewrite in the frontend project so /api/* proxies to the backend URL.
+INCORRECT_CODE:
+[CODE: javascript]
+app.use(cors({ origin: 'http://localhost:5173' })); // production origin missing
+[/CODE]
+CORRECT_CODE:
+[CODE: json]
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://my-api.vercel.app/api/:path*" }
+  ]
+}
+[/CODE]
+PREVENTION:
+Plan cross-origin calls, keep allowed origins in environment variables and test preview and production URLs.
+KEYWORDS:
+Vercel CORS, blocked by CORS policy Vercel, Access-Control-Allow-Origin vercel.json headers, preflight Vercel, rewrite proxy API, preview URL CORS
+APPLICABLE_VERSIONS:
+All Vercel projects.
+SOURCE:
+https://vercel.com/kb/guide/how-to-enable-cors
+https://vercel.com/docs/project-configuration
+https://vercel.com/docs/rewrites
+==================================================
+ERROR_ID: VERCEL_010
+TECHNOLOGY: Vercel
+CATEGORY: Dependency Installation Failure
+ERROR_NAME: npm install fails during Vercel build (ERESOLVE, lockfile)
+ERROR_MESSAGE:
+npm error code ERESOLVE
+npm error ERESOLVE unable to resolve dependency tree
+Error: Command "npm install" exited with 1
+DESCRIPTION:
+The install step failed on Vercel. Common reasons are peer dependency conflicts, a lockfile out of sync with package.json or mixed package managers.
+POSSIBLE_CAUSES:
+1. Peer dependency conflict that was bypassed locally with --legacy-peer-deps.
+2. Multiple lockfiles (package-lock.json and yarn.lock or pnpm-lock.yaml), so Vercel picks an unexpected package manager.
+3. Private packages without an auth token.
+4. Package versions incompatible with the Node.js version in the build.
+DIAGNOSTIC_STEPS:
+1. Read the install step in build logs.
+2. Run a clean install locally: npm ci
+3. Check which lockfiles are committed.
+SOLUTIONS:
+1. Resolve the peer conflict properly (see NODE_008).
+2. If a temporary workaround is unavoidable, commit an .npmrc file with legacy-peer-deps=true, or set the Install Command to npm install --legacy-peer-deps. This hides peer conflicts and can cause runtime issues.
+3. Keep only one lockfile and commit it.
+4. Provide private registry tokens through environment variables referenced in .npmrc.
+INCORRECT_CODE:
+[CODE: text]
+repo contains both package-lock.json and yarn.lock
+[/CODE]
+CORRECT_CODE:
+[CODE: text]
+# .npmrc (temporary workaround only)
+legacy-peer-deps=true
+[/CODE]
+PREVENTION:
+Use one package manager, commit its lockfile, and run npm ci in CI.
+KEYWORDS:
+Vercel npm install failed, ERESOLVE Vercel, legacy-peer-deps .npmrc, lockfile mismatch, Install Command, multiple lockfiles, dependency installation failure
+APPLICABLE_VERSIONS:
+All Vercel projects; npm 7+ for ERESOLVE behavior.
+SOURCE:
+https://vercel.com/docs/deployments/configure-a-build#install-command
+https://vercel.com/docs/package-managers
+https://docs.npmjs.com/cli/v10/using-npm/config#legacy-peer-deps
+==================================================
+ERROR_ID: VERCEL_011
+TECHNOLOGY: Vercel
+CATEGORY: Build Command Error / Case Sensitivity
+ERROR_NAME: Module not found due to file name case
+ERROR_MESSAGE:
+Module not found: Error: Can't resolve './components/Header' in '/vercel/path0/src'
+[vite]: Rollup failed to resolve import "./components/Header" from "/vercel/path0/src/App.jsx".
+DESCRIPTION:
+Vercel builds on Linux, which has a case-sensitive file system. Windows and macOS (by default) are case-insensitive, so an import with different letter case works locally but fails on Vercel.
+POSSIBLE_CAUSES:
+1. File named header.jsx but imported as ./components/Header.
+2. File renamed only by case, and Git did not record the rename (core.ignorecase=true).
+DIAGNOSTIC_STEPS:
+1. Compare the import path with the file name exactly as stored in Git: git ls-files src/components
+2. Check whether the repository on GitHub shows the old case.
+SOLUTIONS:
+1. Make import paths match file names exactly.
+2. Rename the file in Git explicitly with a two-step rename:
+   git mv src/components/header.jsx src/components/temp.jsx
+   git mv src/components/temp.jsx src/components/Header.jsx
+   git commit -m "Fix file name case"
+INCORRECT_CODE:
+[CODE: jsx]
+// file on disk: src/components/header.jsx
+import Header from './components/Header';
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+// file renamed in Git to src/components/Header.jsx
+import Header from './components/Header';
+[/CODE]
+PREVENTION:
+Use consistent naming (PascalCase for components), rely on editor auto-imports and enable case-sensitive import lint rules (eslint-plugin-import no-unresolved with caseSensitive).
+KEYWORDS:
+Module not found Can't resolve, case sensitive, works locally fails on Vercel, Linux file system, git mv rename case, Rollup failed to resolve import, ignorecase
+APPLICABLE_VERSIONS:
+All Vercel builds (Linux build environment).
+SOURCE:
+https://vercel.com/docs/deployments/troubleshoot-a-build
+https://git-scm.com/docs/git-mv
+==================================================
+ERROR_ID: VERCEL_012
+TECHNOLOGY: Vercel
+CATEGORY: Build Configuration Error / Node.js Version
+ERROR_NAME: Unsupported or mismatched Node.js version
+ERROR_MESSAGE:
+Error: Found invalid Node.js Version: "16.x". Please set Node.js Version to 22.x in your Project Settings to use Node.js 22.
+(Representative wording; also build failures such as "SyntaxError: Unexpected token" or packages refusing to install because of their engines field.)
+DESCRIPTION:
+Vercel builds and runs functions with the Node.js version configured in Project Settings or package.json engines. Deprecated versions are rejected, and differences from the local version can break builds.
+POSSIBLE_CAUSES:
+1. engines.node in package.json specifies an old or discontinued version.
+2. Project Settings Node.js Version differs from the local version.
+3. A dependency requires a newer Node.js version.
+DIAGNOSTIC_STEPS:
+1. Check node -v locally.
+2. Check package.json "engines" and Project Settings > Build and Deployment > Node.js Version.
+3. Read build logs for the Node.js version used.
+SOLUTIONS:
+1. Set engines.node to a supported major version (for example "22.x") or remove the field and use Project Settings.
+2. Use the same Node.js version locally (nvm use 22).
+INCORRECT_CODE:
+[CODE: json]
+{ "engines": { "node": "14.x" } }
+[/CODE]
+CORRECT_CODE:
+[CODE: json]
+{ "engines": { "node": "22.x" } }
+[/CODE]
+PREVENTION:
+Use an active Node.js LTS version and keep local, CI and Vercel versions aligned (for example with an .nvmrc file).
+KEYWORDS:
+Vercel Node.js version, invalid Node.js Version, engines field, Node 22 Vercel, discontinued Node version, nvmrc, build fails Node version
+APPLICABLE_VERSIONS:
+Supported Node.js versions on Vercel change over time; check the current list in the documentation.
+SOURCE:
+https://vercel.com/docs/functions/runtimes/node-js/node-js-versions
+==================================================
+ERROR_ID: VERCEL_013
+TECHNOLOGY: Vercel / Create React App
+CATEGORY: Build Command Error
+ERROR_NAME: Treating warnings as errors because process.env.CI = true
+ERROR_MESSAGE:
+Treating warnings as errors because process.env.CI = true.
+Most CI servers set it automatically.
+Failed to compile.
+DESCRIPTION:
+Create React App fails the build on ESLint warnings when the CI environment variable is true, which Vercel sets during builds. Warnings that only appear in the terminal locally become build errors.
+POSSIBLE_CAUSES:
+1. ESLint warnings such as unused variables or missing useEffect dependencies.
+DIAGNOSTIC_STEPS:
+1. Read the warnings listed after "Failed to compile."
+2. Run locally with CI enabled:
+   Linux/macOS: CI=true npm run build
+   Windows PowerShell: $env:CI="true"; npm run build
+SOLUTIONS:
+1. Fix the warnings (recommended).
+2. Temporary workaround: set the build command to CI=false npm run build (Linux syntax, which Vercel uses). This hides warnings that may indicate real bugs.
+3. Consider migrating from Create React App, which is deprecated, to Vite or a framework.
+INCORRECT_CODE:
+[CODE: jsx]
+import { useState, useEffect } from 'react'; // useEffect unused -> warning -> build error in CI
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+import { useState } from 'react';
+[/CODE]
+PREVENTION:
+Keep the code warning-free and run the production build with CI=true before pushing.
+KEYWORDS:
+Treating warnings as errors because process.env.CI = true, Failed to compile Vercel, CRA build error, ESLint warnings build, CI=false, Create React App Vercel
+APPLICABLE_VERSIONS:
+Create React App (react-scripts) 3.x to 5.x on any CI platform including Vercel.
+SOURCE:
+https://create-react-app.dev/docs/deployment/
+https://vercel.com/docs/builds/configure-a-build
+==================================================
+ERROR_ID: VERCEL_014
+TECHNOLOGY: Vercel
+CATEGORY: Serverless Function Error / Size Limit
+ERROR_NAME: Serverless Function exceeds maximum size
+ERROR_MESSAGE:
+Error: A Serverless Function has exceeded the unzipped maximum size of 250 MB.
+(Representative wording; the build log may list the largest files in the function bundle.)
+DESCRIPTION:
+Each function bundle (code plus dependencies) must stay below the platform size limit. Large dependencies, especially in Python (ML libraries) or bundled binaries, exceed it.
+POSSIBLE_CAUSES:
+1. Heavy dependencies (for example torch, tensorflow, pandas plus numpy in Python, or Puppeteer with Chromium in Node.js).
+2. Including unnecessary files (data sets, test files, images) in the function.
+3. devDependencies installed as dependencies.
+DIAGNOSTIC_STEPS:
+1. Read the build output listing large files or packages.
+2. Check requirements.txt or package.json for heavy packages.
+3. Check includeFiles patterns in vercel.json.
+SOLUTIONS:
+1. Remove unused dependencies and move build tools to devDependencies.
+2. Use lighter alternatives or hosted APIs for heavy work (for example a hosted embedding/LLM API instead of bundling a model).
+3. Exclude unnecessary files with excludeFiles or .vercelignore.
+4. Host heavy services elsewhere (container platforms) and call them from Vercel.
+INCORRECT_CODE:
+[CODE: text]
+requirements.txt
+fastapi
+torch            # very large, exceeds function size
+sentence-transformers
+[/CODE]
+CORRECT_CODE:
+[CODE: text]
+requirements.txt
+fastapi
+httpx            # call an external embedding API or separate service instead
+[/CODE]
+PREVENTION:
+Keep functions small and focused, audit dependencies and deploy ML workloads on infrastructure designed for them.
+KEYWORDS:
+Serverless Function exceeded maximum size, 250 MB limit, function bundle size, Vercel Python torch, large dependencies, excludeFiles, vercelignore
+APPLICABLE_VERSIONS:
+All Vercel Functions; check the current size limits in the documentation.
+SOURCE:
+https://vercel.com/docs/functions/limitations
+https://vercel.com/docs/project-configuration
+==================================================
+ERROR_ID: VERCEL_015
+TECHNOLOGY: Vercel
+CATEGORY: Monorepo Configuration
+ERROR_NAME: Monorepo workspace package not found during build
+ERROR_MESSAGE:
+Module not found: Can't resolve '@repo/ui'
+npm error 404 Not Found - GET https://registry.npmjs.org/@repo%2fui - Not found
+(Representative; exact wording depends on the bundler and package manager.)
+DESCRIPTION:
+In a monorepo (npm, pnpm or Yarn workspaces, Turborepo, Nx), an app depends on internal workspace packages. If Vercel builds only the app folder without installing the workspace, or internal packages are not built first, imports fail.
+POSSIBLE_CAUSES:
+1. Root Directory set to the app, but workspace install not run from the repository root.
+2. Internal package not declared in the app's package.json dependencies.
+3. Internal package needs a build step that did not run.
+4. "Include source files outside of the Root Directory" disabled when the app depends on sibling folders.
+DIAGNOSTIC_STEPS:
+1. Check the root package.json workspaces field and the app's dependencies.
+2. Check build logs for which directory install ran in.
+3. Run the build locally from the root, for example: npx turbo run build --filter=web
+SOLUTIONS:
+1. Create one Vercel project per app with its Root Directory (for example apps/web); Vercel detects supported monorepo tools and installs from the root.
+2. Declare internal dependencies explicitly (for example "@repo/ui": "workspace:*" in pnpm).
+3. Use Turborepo or Nx so dependent packages are built before the app.
+INCORRECT_CODE:
+[CODE: json]
+{ "name": "web", "dependencies": { "react": "^19.0.0" } }
+[/CODE]
+CORRECT_CODE:
+[CODE: json]
+{ "name": "web", "dependencies": { "react": "^19.0.0", "@repo/ui": "workspace:*" } }
+[/CODE]
+PREVENTION:
+Follow Vercel's monorepo guide, declare all internal dependencies and test builds from the repository root.
+KEYWORDS:
+Vercel monorepo, Turborepo Vercel, workspace package not found, @repo/ui, pnpm workspace, Nx, Root Directory apps/web, internal package
+APPLICABLE_VERSIONS:
+All Vercel projects using npm, pnpm, Yarn or Bun workspaces.
+SOURCE:
+https://vercel.com/docs/monorepos
+https://vercel.com/docs/monorepos/turborepo
+==================================================
+ERROR_ID: VERCEL_016
+TECHNOLOGY: Vercel
+CATEGORY: Serverless Function Error / Request Size
+ERROR_NAME: 413: FUNCTION_PAYLOAD_TOO_LARGE
+ERROR_MESSAGE:
+413: FUNCTION_PAYLOAD_TOO_LARGE
+DESCRIPTION:
+The request or response body sent to or from a Vercel Function exceeded the maximum payload size (4.5 MB at the time of writing).
+POSSIBLE_CAUSES:
+1. Uploading files (images, PDFs) through a serverless function.
+2. Sending base64-encoded files in JSON.
+3. Returning very large JSON responses.
+DIAGNOSTIC_STEPS:
+1. Check the request size in DevTools (Content-Length).
+2. Check response sizes of the failing endpoint.
+SOLUTIONS:
+1. Upload files directly from the browser to object storage (for example Vercel Blob client uploads or presigned S3 URLs), then send only the file URL to the API.
+2. Paginate or compress large responses.
+3. Stream responses when supported.
+INCORRECT_CODE:
+[CODE: javascript]
+await fetch('/api/upload', { method: 'POST', body: JSON.stringify({ file: base64Pdf }) }); // 8 MB
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+// 1) ask the API for a presigned upload URL
+const { uploadUrl, fileUrl } = await (await fetch('/api/upload-url', { method: 'POST' })).json();
+// 2) upload directly to storage
+await fetch(uploadUrl, { method: 'PUT', body: file });
+// 3) send only the reference
+await fetch('/api/documents', { method: 'POST', body: JSON.stringify({ fileUrl }) });
+[/CODE]
+PREVENTION:
+Never route large files through functions; design uploads with direct-to-storage flows.
+KEYWORDS:
+FUNCTION_PAYLOAD_TOO_LARGE, 413 Vercel, 4.5 MB limit, file upload Vercel, request body too large, Vercel Blob, presigned URL
+APPLICABLE_VERSIONS:
+All Vercel Functions; verify the current limit in the documentation.
+SOURCE:
+https://vercel.com/docs/errors/FUNCTION_PAYLOAD_TOO_LARGE
+https://vercel.com/docs/functions/limitations
+==================================================
+ERROR_ID: VERCEL_017
+TECHNOLOGY: Vercel / Python
+CATEGORY: Serverless Function Error / Python Deployment
+ERROR_NAME: Python (FastAPI/Flask) function fails on Vercel
+ERROR_MESSAGE:
+ModuleNotFoundError: No module named 'fastapi'
+500: INTERNAL_SERVER_ERROR  Code: FUNCTION_INVOCATION_FAILED
+(Representative; shown in runtime logs.)
+DESCRIPTION:
+Python apps on Vercel need dependencies declared in a file Vercel reads (requirements.txt, pyproject.toml or Pipfile) and an entry point Vercel can detect, exporting an ASGI or WSGI app.
+POSSIBLE_CAUSES:
+1. requirements.txt missing or not in the project root (Root Directory).
+2. The app variable is not exposed as "app" in a supported entry file.
+3. Code starts a server with uvicorn.run() or app.run() at import time.
+4. Python version mismatch for dependencies.
+DIAGNOSTIC_STEPS:
+1. Check build logs for dependency installation.
+2. Check runtime logs for import errors.
+3. Compare the project structure with Vercel's FastAPI or Flask documentation.
+SOLUTIONS:
+1. Add requirements.txt (or pyproject.toml) at the Root Directory with pinned versions.
+2. Expose the app object in the supported entry file (for example app.py, main.py, index.py or api/index.py, as described in the current docs).
+3. Guard local server startup with if __name__ == "__main__":
+INCORRECT_CODE:
+[CODE: python]
+from fastapi import FastAPI
+import uvicorn
+app = FastAPI()
+uvicorn.run(app, host="0.0.0.0", port=8000)   # runs at import time
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from fastapi import FastAPI
+app = FastAPI()
+
+@app.get("/api/health")
+def health():
+    return {"ok": True}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=8000)
+[/CODE]
+PREVENTION:
+Keep dependency files at the project root, export the app object and test with vercel dev before deploying.
+KEYWORDS:
+Vercel Python, FastAPI Vercel, Flask Vercel, requirements.txt Vercel, ModuleNotFoundError Vercel, Python runtime, ASGI WSGI app, uvicorn.run import time
+APPLICABLE_VERSIONS:
+Vercel Python runtime; supported Python versions and entry-point detection rules are listed in the documentation.
+SOURCE:
+https://vercel.com/docs/functions/runtimes/python
+https://vercel.com/docs/frameworks/backend/fastapi
+https://vercel.com/docs/frameworks/backend/flask
+==================================================
+ERROR_ID: VERCEL_018
+TECHNOLOGY: Vercel
+CATEGORY: Build Configuration Error / vercel.json
+ERROR_NAME: Invalid vercel.json configuration
+ERROR_MESSAGE:
+Error: Invalid vercel.json file provided
+If `rewrites`, `redirects`, `headers`, `cleanUrls` or `trailingSlash` are used, then `routes` cannot be present.
+(Representative; schema errors name the invalid property.)
+DESCRIPTION:
+vercel.json failed schema validation. Common causes are invalid JSON, unknown properties, or mixing the legacy "routes" property with newer "rewrites", "redirects" and "headers".
+POSSIBLE_CAUSES:
+1. Copying old examples using "builds" and "routes" together with "rewrites".
+2. JSON syntax errors (comments, trailing commas).
+3. Misspelled property names or wrong value types.
+4. vercel.json placed outside the Root Directory.
+DIAGNOSTIC_STEPS:
+1. Validate the JSON syntax with an editor that supports the Vercel JSON schema ($schema).
+2. Compare property names with the project configuration documentation.
+SOLUTIONS:
+1. Replace "routes" with "rewrites", "redirects" and "headers".
+2. Remove legacy "builds" unless required; framework detection usually replaces it.
+3. Add "$schema" for editor validation.
+INCORRECT_CODE:
+[CODE: json]
+{
+  "routes": [{ "src": "/api/(.*)", "dest": "/api/$1" }],
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: json]
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
+[/CODE]
+PREVENTION:
+Use the $schema property, avoid legacy routes/builds in new projects and keep vercel.json minimal.
+KEYWORDS:
+Invalid vercel.json, routes cannot be present, rewrites redirects headers, legacy builds routes, vercel.json schema, configuration error
+APPLICABLE_VERSIONS:
+Current Vercel platform; "routes" and "builds" are legacy options.
+SOURCE:
+https://vercel.com/docs/project-configuration
+https://vercel.com/docs/project-configuration
+==================================================
+ERROR_ID: VERCEL_019
+TECHNOLOGY: Vercel / MongoDB Atlas
+CATEGORY: Serverless Function Error / Database Connectivity
+ERROR_NAME: Database connection fails only on Vercel
+ERROR_MESSAGE:
+MongooseServerSelectionError: Could not connect to any servers in your MongoDB Atlas cluster. One common reason is that you're trying to access the database from an IP that isn't whitelisted.
+(Also connection timeouts followed by 504: FUNCTION_INVOCATION_TIMEOUT.)
+DESCRIPTION:
+The database works locally but rejects connections from Vercel Functions, which run with dynamic outbound IP addresses unless a static IP option is configured.
+POSSIBLE_CAUSES:
+1. Database IP access list contains only the developer's IP.
+2. Connection string environment variable missing in the Vercel environment.
+3. Opening a new connection on every invocation, exhausting connection limits (see MONGO_024).
+DIAGNOSTIC_STEPS:
+1. Check runtime logs for the exact connection error.
+2. Check Atlas Network Access entries.
+3. Confirm the env var exists for the environment (Production/Preview).
+SOLUTIONS:
+1. Use the official Vercel and MongoDB Atlas integration, or a private connection/static egress IP option if available on your plan.
+2. As a last resort allow 0.0.0.0/0 in Atlas, which accepts connections from any IP; protect it with strong credentials and least-privilege database users.
+3. Cache the database connection between invocations.
+INCORRECT_CODE:
+Not Applicable
+CORRECT_CODE:
+[CODE: javascript]
+let cached = global._mongo || (global._mongo = { promise: null });
+export async function connectDB() {
+  cached.promise ??= mongoose.connect(process.env.MONGO_URI, { maxPoolSize: 5, serverSelectionTimeoutMS: 8000 });
+  return cached.promise;
+}
+[/CODE]
+PREVENTION:
+Plan database networking for serverless deployments and reuse connections.
+KEYWORDS:
+Vercel MongoDB connection error, Atlas IP whitelist Vercel, dynamic IP serverless, 0.0.0.0/0, Vercel database timeout, connection caching, MongoDB integration
+APPLICABLE_VERSIONS:
+All Vercel Functions connecting to IP-restricted databases.
+SOURCE:
+https://www.mongodb.com/docs/atlas/reference/partner-integrations/vercel/
+https://www.mongodb.com/docs/atlas/security/ip-access-list/
+==================================================
+ERROR_ID: VERCEL_020
+TECHNOLOGY: Vercel
+CATEGORY: Deployment Protection / Access Error
+ERROR_NAME: 401 Unauthorized on preview deployments (Deployment Protection)
+ERROR_MESSAGE:
+HTTP 401 response with a Vercel login page (Vercel Authentication) instead of the expected API response.
+(Representative; frontend may show a CORS error or "Unexpected token '<'" when parsing HTML as JSON.)
+DESCRIPTION:
+Vercel Deployment Protection can require Vercel login for preview (and optionally production) deployments. External clients, webhooks or a frontend on another domain calling a protected backend receive a 401 login page.
+POSSIBLE_CAUSES:
+1. Vercel Authentication enabled for preview deployments (default on new projects).
+2. Webhooks or third-party services calling preview URLs.
+3. Frontend preview calling a protected backend preview URL.
+DIAGNOSTIC_STEPS:
+1. Open the API URL in a private browser window; a Vercel login page confirms protection.
+2. Check Project Settings > Deployment Protection.
+3. Check response status and content type in DevTools.
+SOLUTIONS:
+1. Call the production domain for public APIs, if production is not protected.
+2. Use "Protection Bypass for Automation" with the secret sent in the x-vercel-protection-bypass header for automated tools; keep the secret private.
+3. Adjust protection settings only after understanding that this makes previews publicly accessible.
+INCORRECT_CODE:
+Not Applicable
+CORRECT_CODE:
+[CODE: bash]
+curl -H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" https://my-api-git-feature-team.vercel.app/api/health
+[/CODE]
+PREVENTION:
+Document which deployments are protected, use stable production URLs for integrations and store bypass secrets securely.
+KEYWORDS:
+Vercel 401, Deployment Protection, Vercel Authentication, preview deployment login page, protection bypass, x-vercel-protection-bypass, webhook 401 Vercel
+APPLICABLE_VERSIONS:
+Vercel projects with Deployment Protection; available options depend on the plan.
+SOURCE:
+https://vercel.com/docs/deployment-protection
+https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation
+==================================================

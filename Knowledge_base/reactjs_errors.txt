@@ -1,0 +1,1115 @@
+==================================================
+ERROR_ID: REACT_001
+TECHNOLOGY: React.js
+CATEGORY: Invalid Hook Call
+ERROR_NAME: Invalid hook call
+ERROR_MESSAGE:
+Invalid hook call. Hooks can only be called inside of the body of a function component. This could happen for one of the following reasons:
+1. You might have mismatching versions of React and the renderer (such as React DOM)
+2. You might be breaking the Rules of Hooks
+3. You might have more than one copy of React in the same app
+DESCRIPTION:
+React detected a hook (useState, useEffect, useContext, etc.) called outside the body of a function component or custom hook, or detected an environment problem with React itself.
+POSSIBLE_CAUSES:
+1. Calling a hook inside a regular function, event handler, class component, loop or callback.
+2. Calling a component as a function (MyComponent()) instead of rendering it (<MyComponent />).
+3. Two copies of React in the bundle (for example a linked local library with its own react dependency).
+4. react and react-dom versions do not match.
+DIAGNOSTIC_STEPS:
+1. Read the stack trace to find which hook call failed.
+2. Check versions: npm ls react react-dom
+3. If npm ls shows more than one react, a duplicate copy exists.
+SOLUTIONS:
+1. Move hook calls to the top level of a function component or a custom hook whose name starts with "use".
+2. Render components with JSX instead of calling them.
+3. Align react and react-dom versions: npm install react@<version> react-dom@<same version>
+4. For linked libraries, make react a peerDependency of the library and resolve it to the app's copy.
+INCORRECT_CODE:
+[CODE: jsx]
+function handleClick() {
+  const [count, setCount] = useState(0); // hook inside an event handler
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+function Counter() {
+  const [count, setCount] = useState(0);
+  const handleClick = () => setCount((c) => c + 1);
+  return <button onClick={handleClick}>{count}</button>;
+}
+[/CODE]
+PREVENTION:
+Enable eslint-plugin-react-hooks (rules-of-hooks), name custom hooks with the use prefix and keep a single React version.
+KEYWORDS:
+Invalid hook call, Hooks can only be called inside of the body of a function component, rules of hooks, duplicate React, mismatching react react-dom, useState outside component, npm ls react
+APPLICABLE_VERSIONS:
+React 16.8+ (hooks), including React 18 and 19.
+SOURCE:
+https://react.dev/warnings/invalid-hook-call-warning
+https://react.dev/reference/rules/rules-of-hooks
+==================================================
+ERROR_ID: REACT_002
+TECHNOLOGY: React.js
+CATEGORY: Invalid Hook Call / Rules of Hooks
+ERROR_NAME: Rendered more hooks than during the previous render
+ERROR_MESSAGE:
+Rendered more hooks than during the previous render.
+Rendered fewer hooks than expected. This may be caused by an accidental early return statement.
+DESCRIPTION:
+React tracks hooks by their call order. If the number or order of hook calls changes between renders, React cannot match state to hooks.
+POSSIBLE_CAUSES:
+1. A hook called inside an if statement.
+2. An early return (for example if (loading) return ...) placed before some hook calls.
+3. Hooks called inside loops with changing lengths.
+DIAGNOSTIC_STEPS:
+1. Find early returns and conditions above hook calls in the component.
+2. Run ESLint with react-hooks/rules-of-hooks, which reports conditional hooks.
+SOLUTIONS:
+1. Call all hooks unconditionally at the top of the component.
+2. Move early returns below all hooks.
+3. Put the condition inside the hook (for example inside useEffect).
+INCORRECT_CODE:
+[CODE: jsx]
+function Profile({ userId }) {
+  if (!userId) return <p>No user</p>;
+  const [user, setUser] = useState(null); // skipped when userId is empty
+  useEffect(() => { /* fetch */ }, [userId]);
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+function Profile({ userId }) {
+  const [user, setUser] = useState(null);
+  useEffect(() => {
+    if (!userId) return;
+    // fetch user
+  }, [userId]);
+  if (!userId) return <p>No user</p>;
+  return <p>{user?.name}</p>;
+}
+[/CODE]
+PREVENTION:
+Keep hooks at the top level, place conditional returns after hooks and use the React hooks ESLint plugin.
+KEYWORDS:
+Rendered more hooks than during the previous render, Rendered fewer hooks than expected, conditional hook, early return, hook order, rules of hooks
+APPLICABLE_VERSIONS:
+React 16.8+.
+SOURCE:
+https://react.dev/reference/rules/rules-of-hooks
+==================================================
+ERROR_ID: REACT_003
+TECHNOLOGY: React.js
+CATEGORY: Component Rendering Error
+ERROR_NAME: Too many re-renders
+ERROR_MESSAGE:
+Too many re-renders. React limits the number of renders to prevent an infinite loop.
+DESCRIPTION:
+A state update runs during rendering, which schedules another render, which updates state again, creating an infinite loop.
+POSSIBLE_CAUSES:
+1. Calling a setter directly in the component body.
+2. Calling a function in an event prop instead of passing it: onClick={setOpen(true)}.
+3. Deriving state by calling setState during render without a condition.
+DIAGNOSTIC_STEPS:
+1. Search the component body for setX( calls outside event handlers and effects.
+2. Check event props for parentheses: onClick={fn()} calls fn immediately.
+SOLUTIONS:
+1. Pass a function to event props: onClick={() => setOpen(true)}.
+2. Compute derived values directly during render instead of storing them in state.
+3. Move side effects into useEffect with correct dependencies.
+INCORRECT_CODE:
+[CODE: jsx]
+function Modal() {
+  const [open, setOpen] = useState(false);
+  return <button onClick={setOpen(true)}>Open</button>;
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+function Modal() {
+  const [open, setOpen] = useState(false);
+  return <button onClick={() => setOpen(true)}>{open ? 'Opened' : 'Open'}</button>;
+}
+[/CODE]
+PREVENTION:
+Never update state in the render body; derive values instead and pass function references to event handlers.
+KEYWORDS:
+Too many re-renders, infinite loop, React limits the number of renders, setState in render, onClick called immediately, derived state
+APPLICABLE_VERSIONS:
+React 16.8+.
+SOURCE:
+https://react.dev/reference/react/useState#im-getting-an-error-too-many-re-renders
+https://react.dev/learn/responding-to-events
+==================================================
+ERROR_ID: REACT_004
+TECHNOLOGY: React.js
+CATEGORY: useEffect Infinite Loop
+ERROR_NAME: Maximum update depth exceeded (useEffect loop)
+ERROR_MESSAGE:
+Maximum update depth exceeded. This can happen when a component calls setState inside useEffect, but useEffect either doesn't have a dependency array, or one of the dependencies changes on every render.
+DESCRIPTION:
+An effect updates state, the render creates a new dependency value, the effect runs again and the cycle repeats. Even without this error, the symptom can be endless network requests.
+POSSIBLE_CAUSES:
+1. useEffect without a dependency array that calls setState.
+2. An object, array or function dependency created on every render (new reference each time).
+3. The effect sets a state variable that is also in its own dependency array.
+DIAGNOSTIC_STEPS:
+1. Check the Network tab for repeated requests.
+2. Add console.log inside the effect to see how often it runs.
+3. Check which dependencies are objects, arrays or functions defined in the component.
+SOLUTIONS:
+1. Add a correct dependency array.
+2. Depend on primitive values (ids, strings) instead of whole objects.
+3. Move objects or functions inside the effect, or memoize them with useMemo/useCallback.
+4. Use functional updates (setCount(c => c + 1)) so the state value is not needed as a dependency.
+INCORRECT_CODE:
+[CODE: jsx]
+const filters = { page: 1 };
+useEffect(() => {
+  fetchItems(filters).then(setItems);
+}, [filters]); // new object every render
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+const [page, setPage] = useState(1);
+useEffect(() => {
+  fetchItems({ page }).then(setItems);
+}, [page]);
+[/CODE]
+PREVENTION:
+Use the exhaustive-deps lint rule, keep dependencies primitive and consider data-fetching libraries (TanStack Query, SWR) for server state.
+KEYWORDS:
+useEffect infinite loop, Maximum update depth exceeded, dependency array, object dependency, endless requests, useCallback, useMemo, setState in useEffect
+APPLICABLE_VERSIONS:
+React 16.8+.
+SOURCE:
+https://react.dev/reference/react/useEffect#my-effect-keeps-re-running-in-an-infinite-cycle
+https://react.dev/learn/removing-effect-dependencies
+==================================================
+ERROR_ID: REACT_005
+TECHNOLOGY: React.js
+CATEGORY: Incorrect Dependency Arrays
+ERROR_NAME: Missing dependency / stale closure
+ERROR_MESSAGE:
+React Hook useEffect has a missing dependency: 'userId'. Either include it or remove the dependency array. (react-hooks/exhaustive-deps)
+DESCRIPTION:
+An effect or callback uses props or state but does not list them as dependencies. The effect keeps using values from an old render (stale closure) and does not rerun when they change.
+POSSIBLE_CAUSES:
+1. Empty dependency array [] while the effect uses props or state.
+2. Disabling the lint rule to stop warnings.
+3. Intervals or event listeners created once that read changing state.
+DIAGNOSTIC_STEPS:
+1. Read the ESLint warning; it names the missing dependency.
+2. Log values inside the effect to see whether they are outdated.
+SOLUTIONS:
+1. Add all reactive values used in the effect to the dependency array.
+2. Use functional state updates for counters and intervals.
+3. Use useRef for values that should not trigger the effect (latest value pattern).
+INCORRECT_CODE:
+[CODE: jsx]
+useEffect(() => {
+  const id = setInterval(() => setCount(count + 1), 1000); // count is always 0
+  return () => clearInterval(id);
+}, []);
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+useEffect(() => {
+  const id = setInterval(() => setCount((c) => c + 1), 1000);
+  return () => clearInterval(id);
+}, []);
+
+useEffect(() => {
+  loadUser(userId);
+}, [userId]);
+[/CODE]
+PREVENTION:
+Keep react-hooks/exhaustive-deps enabled and fix warnings by restructuring code instead of suppressing them.
+KEYWORDS:
+missing dependency, exhaustive-deps, stale closure, dependency array, setInterval state not updating, functional update, useRef latest value
+APPLICABLE_VERSIONS:
+React 16.8+ with eslint-plugin-react-hooks.
+SOURCE:
+https://react.dev/reference/react/useEffect#specifying-reactive-dependencies
+https://react.dev/learn/lifecycle-of-reactive-effects
+==================================================
+ERROR_ID: REACT_006
+TECHNOLOGY: React.js
+CATEGORY: Component Rendering Error
+ERROR_NAME: Objects are not valid as a React child
+ERROR_MESSAGE:
+Objects are not valid as a React child (found: object with keys {id, name}). If you meant to render a collection of children, use an array instead.
+DESCRIPTION:
+JSX can render strings, numbers, elements and arrays of these, but not plain objects, Promises or Date objects.
+POSSIBLE_CAUSES:
+1. Rendering a whole object: {user} instead of {user.name}.
+2. Rendering a Date object directly.
+3. Rendering a Promise (async component used on the client, or an async function result).
+4. API returned an object where a string was expected (for example an error object).
+DIAGNOSTIC_STEPS:
+1. Read the keys listed in the message to identify the object.
+2. console.log the value being rendered and its type.
+SOLUTIONS:
+1. Render specific properties or map arrays to elements.
+2. Format dates: date.toLocaleDateString().
+3. For debugging, render JSON.stringify(value).
+INCORRECT_CODE:
+[CODE: jsx]
+return <p>{user}</p>;
+return <p>{createdAt}</p>; // Date object
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+return (
+  <div>
+    <p>{user.name}</p>
+    <p>{new Date(createdAt).toLocaleDateString()}</p>
+  </div>
+);
+[/CODE]
+PREVENTION:
+Know the shape of API data (TypeScript types help) and render only primitive values or elements.
+KEYWORDS:
+Objects are not valid as a React child, found object with keys, render object, render Date, render Promise, JSX child, JSON.stringify
+APPLICABLE_VERSIONS:
+All React versions.
+SOURCE:
+https://react.dev/learn/javascript-in-jsx-with-curly-braces
+https://react.dev/learn/rendering-lists
+==================================================
+ERROR_ID: REACT_007
+TECHNOLOGY: React.js
+CATEGORY: Component Rendering / Lists
+ERROR_NAME: Each child in a list should have a unique "key" prop
+ERROR_MESSAGE:
+Warning: Each child in a list should have a unique "key" prop.
+Warning: Encountered two children with the same key, `1`. Keys should be unique so that components maintain their identity across updates.
+DESCRIPTION:
+React needs a stable, unique key for each item in a list to track items between renders. Missing, duplicate or unstable keys cause warnings and can cause wrong state in list items.
+POSSIBLE_CAUSES:
+1. No key prop on elements returned from map().
+2. key placed on an inner element instead of the outermost element returned by map.
+3. Using array index as key in lists that are reordered, filtered or inserted into.
+4. Duplicate ids in data.
+DIAGNOSTIC_STEPS:
+1. Read the component name in the warning ("Check the render method of X").
+2. Check data for duplicate ids.
+SOLUTIONS:
+1. Use a stable unique id from the data as key.
+2. Put the key on the outermost element or Fragment returned by map: <Fragment key={id}>.
+3. Generate ids when creating items (crypto.randomUUID()), not during render.
+INCORRECT_CODE:
+[CODE: jsx]
+{todos.map((todo, i) => <li key={Math.random()}>{todo.text}</li>)}
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+{todos.map((todo) => <li key={todo.id}>{todo.text}</li>)}
+[/CODE]
+PREVENTION:
+Give every data item a stable id and avoid index or random keys for dynamic lists.
+KEYWORDS:
+unique key prop, Each child in a list should have a unique key, duplicate key, index as key, list rendering, map key, Fragment key
+APPLICABLE_VERSIONS:
+All React versions. React 19 prints the message without the "Warning:" prefix.
+SOURCE:
+https://react.dev/learn/rendering-lists#keeping-list-items-in-order-with-key
+==================================================
+ERROR_ID: REACT_008
+TECHNOLOGY: React.js
+CATEGORY: Undefined and Null Values
+ERROR_NAME: Cannot read properties of undefined (reading 'map')
+ERROR_MESSAGE:
+TypeError: Cannot read properties of undefined (reading 'map')
+TypeError: products.map is not a function
+DESCRIPTION:
+The component calls .map() on data that is undefined, null or not an array. This often happens on the first render before API data arrives, or when the API response shape is different than expected.
+POSSIBLE_CAUSES:
+1. State initialized as undefined or null instead of [].
+2. API returns an object ({ data: [...] }) but the code expects an array.
+3. Error response stored in the same state as data.
+DIAGNOSTIC_STEPS:
+1. console.log the API response and check its shape.
+2. Check the initial useState value.
+3. Check the Network tab for error responses.
+SOLUTIONS:
+1. Initialize arrays with [].
+2. Extract the correct field from the response.
+3. Handle loading and error states explicitly.
+INCORRECT_CODE:
+[CODE: jsx]
+const [products, setProducts] = useState();
+useEffect(() => { fetch('/api/products').then((r) => r.json()).then(setProducts); }, []);
+return products.map((p) => <li key={p.id}>{p.name}</li>);
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+const [products, setProducts] = useState([]);
+const [error, setError] = useState(null);
+useEffect(() => {
+  fetch('/api/products')
+    .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+    .then((body) => setProducts(Array.isArray(body) ? body : body.data ?? []))
+    .catch((e) => setError(e.message));
+}, []);
+if (error) return <p>Error: {error}</p>;
+return <ul>{products.map((p) => <li key={p.id}>{p.name}</li>)}</ul>;
+[/CODE]
+PREVENTION:
+Initialize state with the correct type, define API response types and always handle loading, error and empty states.
+KEYWORDS:
+Cannot read properties of undefined reading map, map is not a function, undefined state, initial state array, API response shape, loading state, optional chaining
+APPLICABLE_VERSIONS:
+All React versions; message wording depends on the browser JavaScript engine.
+SOURCE:
+https://react.dev/reference/react/useState
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Not_a_function
+==================================================
+ERROR_ID: REACT_009
+TECHNOLOGY: React.js
+CATEGORY: State Management Mistake
+ERROR_NAME: State not updated immediately after setState
+ERROR_MESSAGE:
+No error message. Symptom: console.log(count) right after setCount(count + 1) prints the old value; multiple updates in one handler only increase by one.
+DESCRIPTION:
+State setters schedule a re-render; they do not change the variable in the current render. Each render sees a snapshot of state. React also batches multiple updates.
+POSSIBLE_CAUSES:
+1. Reading state immediately after setting it.
+2. Calling setCount(count + 1) several times in one event.
+3. Using the old state value inside async callbacks.
+DIAGNOSTIC_STEPS:
+1. Log state inside the component body (or in an effect depending on that state) instead of right after setState.
+SOLUTIONS:
+1. Use the functional form when the next state depends on the previous one.
+2. Compute the new value in a variable, use it, then set state.
+3. Use useEffect to react to state changes if needed.
+INCORRECT_CODE:
+[CODE: jsx]
+function add3() {
+  setCount(count + 1);
+  setCount(count + 1);
+  setCount(count + 1); // count increases by 1 only
+  console.log(count);  // old value
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+function add3() {
+  setCount((c) => c + 1);
+  setCount((c) => c + 1);
+  setCount((c) => c + 1);
+}
+function save() {
+  const next = count + 1;
+  setCount(next);
+  sendToServer(next);
+}
+[/CODE]
+PREVENTION:
+Treat state as a snapshot per render and use updater functions for sequential updates.
+KEYWORDS:
+setState not updating immediately, state snapshot, batching, functional update, stale state, useState async, console.log old value
+APPLICABLE_VERSIONS:
+React 16.8+. Automatic batching for all updates (including promises and timeouts) since React 18.
+SOURCE:
+https://react.dev/learn/state-as-a-snapshot
+https://react.dev/learn/queueing-a-series-of-state-updates
+==================================================
+ERROR_ID: REACT_010
+TECHNOLOGY: React.js
+CATEGORY: State Management Mistake
+ERROR_NAME: Mutating state directly (UI not re-rendering)
+ERROR_MESSAGE:
+No error message. Symptom: data changes but the UI does not update, or updates appear late or inconsistently.
+DESCRIPTION:
+React compares state by reference (Object.is). Mutating an array or object and passing the same reference to the setter does not trigger a re-render.
+POSSIBLE_CAUSES:
+1. Using push, splice, sort or reverse on state arrays.
+2. Assigning to properties of a state object (user.name = 'x').
+3. Mutating nested objects while copying only the top level.
+DIAGNOSTIC_STEPS:
+1. Search for push(, splice(, sort( and direct property assignments on state values.
+2. Use React DevTools to check whether state changed.
+SOLUTIONS:
+1. Create new arrays and objects: spread, map, filter, toSorted.
+2. Copy nested levels that change.
+3. Use the Immer library (useImmer) for deeply nested updates.
+INCORRECT_CODE:
+[CODE: jsx]
+const addTodo = (text) => {
+  todos.push({ id: Date.now(), text });
+  setTodos(todos); // same reference: no re-render
+};
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+const addTodo = (text) => {
+  setTodos((prev) => [...prev, { id: crypto.randomUUID(), text }]);
+};
+const rename = (name) => setUser((u) => ({ ...u, profile: { ...u.profile, name } }));
+[/CODE]
+PREVENTION:
+Treat state as immutable, prefer non-mutating array methods and keep state structures flat.
+KEYWORDS:
+mutating state, state not updating UI, push state array, immutable update, spread operator, no re-render, Immer, Object.is reference equality
+APPLICABLE_VERSIONS:
+All React versions.
+SOURCE:
+https://react.dev/learn/updating-arrays-in-state
+https://react.dev/learn/updating-objects-in-state
+==================================================
+ERROR_ID: REACT_011
+TECHNOLOGY: React.js
+CATEGORY: Controlled and Uncontrolled Inputs
+ERROR_NAME: A component is changing an uncontrolled input to be controlled
+ERROR_MESSAGE:
+Warning: A component is changing an uncontrolled input to be controlled. This is likely caused by the value changing from undefined to a defined value, which should not happen. Decide between using a controlled or uncontrolled input element for the lifetime of the component.
+DESCRIPTION:
+An input started with value={undefined} (uncontrolled) and later received a string (controlled). React expects an input to stay either controlled or uncontrolled.
+POSSIBLE_CAUSES:
+1. State initialized as undefined or null: useState() or useState(null).
+2. Form state object missing a field: value={form.email} where email is not initialized.
+3. API data loads later and fills the value.
+DIAGNOSTIC_STEPS:
+1. Check initial state for every field bound to value.
+2. Log the value prop on the first render.
+SOLUTIONS:
+1. Initialize controlled inputs with empty strings.
+2. Use a fallback: value={form.email ?? ''}.
+3. For checkboxes, use checked={Boolean(value)}.
+INCORRECT_CODE:
+[CODE: jsx]
+const [form, setForm] = useState({});
+<input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+const [form, setForm] = useState({ email: '', password: '' });
+<input
+  name="email"
+  value={form.email}
+  onChange={(e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }))}
+/>
+[/CODE]
+PREVENTION:
+Initialize all form fields, or use a form library (React Hook Form) that manages defaults.
+KEYWORDS:
+changing an uncontrolled input to be controlled, controlled to uncontrolled, value undefined, controlled input, form state, defaultValue, input warning
+APPLICABLE_VERSIONS:
+All React versions.
+SOURCE:
+https://react.dev/reference/react-dom/components/input#controlling-an-input-with-a-state-variable
+https://react.dev/reference/react-dom/components/input#troubleshooting
+==================================================
+ERROR_ID: REACT_012
+TECHNOLOGY: React.js
+CATEGORY: Controlled and Uncontrolled Inputs
+ERROR_NAME: value prop without onChange (read-only input)
+ERROR_MESSAGE:
+Warning: You provided a `value` prop to a form field without an `onChange` handler. This will render a read-only field. If the field should be mutable use `defaultValue`. Otherwise, set either `onChange` or `readOnly`.
+DESCRIPTION:
+A controlled input has a value but no change handler, so typing does nothing because React keeps resetting the input to the state value.
+POSSIBLE_CAUSES:
+1. Forgot to add onChange.
+2. onChange attached to the wrong element or misspelled (onchange).
+3. Intended an initial value only, which should use defaultValue.
+DIAGNOSTIC_STEPS:
+1. Check the input props for value and onChange.
+2. Try typing; if the value does not change, the input is controlled without updates.
+SOLUTIONS:
+1. Add an onChange handler that updates state.
+2. Use defaultValue for uncontrolled inputs read with refs or FormData.
+3. Add readOnly if the field is intentionally not editable.
+INCORRECT_CODE:
+[CODE: jsx]
+<input value={name} />
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+<input value={name} onChange={(e) => setName(e.target.value)} />
+// or uncontrolled:
+<input name="name" defaultValue="Guest" />
+[/CODE]
+PREVENTION:
+Choose controlled or uncontrolled consciously for each input and keep naming in camelCase (onChange).
+KEYWORDS:
+value prop without onChange, read-only field, cannot type in input, defaultValue, readOnly, controlled input, onChange missing
+APPLICABLE_VERSIONS:
+All React versions.
+SOURCE:
+https://react.dev/reference/react-dom/components/input#troubleshooting
+==================================================
+ERROR_ID: REACT_013
+TECHNOLOGY: React.js / React Router
+CATEGORY: React Router Error
+ERROR_NAME: useNavigate() may be used only in the context of a Router
+ERROR_MESSAGE:
+useNavigate() may be used only in the context of a <Router> component.
+(similar: useLocation() may be used only in the context of a <Router> component.)
+DESCRIPTION:
+React Router hooks need router context. The component using the hook is rendered outside BrowserRouter, RouterProvider or another router.
+POSSIBLE_CAUSES:
+1. BrowserRouter is placed inside App, while App itself uses useNavigate.
+2. A component rendered outside the router (for example in a portal root or a separate React root).
+3. Unit tests render a component without a MemoryRouter.
+4. Two copies of react-router in the bundle.
+DIAGNOSTIC_STEPS:
+1. Check where BrowserRouter or RouterProvider is rendered (usually main.jsx or index.jsx).
+2. Check whether the failing component is a parent of the router.
+3. npm ls react-router react-router-dom
+SOLUTIONS:
+1. Wrap the root component in the router in the entry file.
+2. Wrap components in MemoryRouter in tests.
+INCORRECT_CODE:
+[CODE: jsx]
+function App() {
+  const navigate = useNavigate(); // App is outside BrowserRouter
+  return <BrowserRouter><Routes>...</Routes></BrowserRouter>;
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+// main.jsx
+import { BrowserRouter } from 'react-router-dom'; // React Router v7: import from 'react-router'
+createRoot(document.getElementById('root')).render(
+  <BrowserRouter>
+    <App />
+  </BrowserRouter>
+);
+[/CODE]
+PREVENTION:
+Place the router at the top of the tree in the entry file and provide a router in test utilities.
+KEYWORDS:
+useNavigate may be used only in the context of a Router, useLocation outside router, BrowserRouter, RouterProvider, MemoryRouter tests, react-router context
+APPLICABLE_VERSIONS:
+React Router v6 and v7.
+SOURCE:
+https://reactrouter.com/api/hooks/useNavigate
+https://reactrouter.com/start/declarative/installation
+==================================================
+ERROR_ID: REACT_014
+TECHNOLOGY: React.js / React Router
+CATEGORY: React Router Error
+ERROR_NAME: Nested route renders nothing (missing Outlet)
+ERROR_MESSAGE:
+No error message. Symptom: the URL changes to a child route (for example /dashboard/settings) but only the parent layout is displayed.
+DESCRIPTION:
+In React Router v6 and v7, nested routes render inside their parent route element through the <Outlet /> component. Without an Outlet in the parent, child routes have no place to render.
+POSSIBLE_CAUSES:
+1. Parent layout component does not render <Outlet />.
+2. Child path written as absolute ('/settings') instead of relative ('settings') inside a nested route.
+3. Missing index route for the parent path.
+DIAGNOSTIC_STEPS:
+1. Check the parent element component for <Outlet />.
+2. Check child route paths and the route tree.
+SOLUTIONS:
+1. Render <Outlet /> where child content should appear.
+2. Use relative child paths and an index route.
+INCORRECT_CODE:
+[CODE: jsx]
+function DashboardLayout() {
+  return <div><Sidebar /></div>; // no Outlet
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+import { Outlet, Routes, Route } from 'react-router-dom';
+function DashboardLayout() {
+  return <div><Sidebar /><main><Outlet /></main></div>;
+}
+<Routes>
+  <Route path="/dashboard" element={<DashboardLayout />}>
+    <Route index element={<Overview />} />
+    <Route path="settings" element={<Settings />} />
+  </Route>
+</Routes>
+[/CODE]
+PREVENTION:
+Use layout routes with Outlet consistently and keep child paths relative.
+KEYWORDS:
+nested routes not rendering, Outlet missing, React Router v6 nested route, layout route, index route, child route blank, relative path
+APPLICABLE_VERSIONS:
+React Router v6 and v7.
+SOURCE:
+https://reactrouter.com/start/declarative/routing
+https://reactrouter.com/api/components/Outlet
+==================================================
+ERROR_ID: REACT_015
+TECHNOLOGY: React.js / React Router
+CATEGORY: React Router Error / Version Migration
+ERROR_NAME: Switch is not exported from react-router-dom
+ERROR_MESSAGE:
+export 'Switch' (imported as 'Switch') was not found in 'react-router-dom'
+SyntaxError: The requested module '/node_modules/.vite/deps/react-router-dom.js' does not provide an export named 'Switch'
+(similar for useHistory, Redirect, withRouter)
+DESCRIPTION:
+React Router v6 removed the v5 APIs Switch, Redirect, useHistory and component/render props. Code written for v5 fails with v6 or v7 installed.
+POSSIBLE_CAUSES:
+1. Following a v5 tutorial with v6/v7 installed.
+2. Upgrading react-router-dom without migrating code.
+DIAGNOSTIC_STEPS:
+1. Check the version: npm ls react-router-dom
+2. Search code for Switch, useHistory, Redirect, component= props.
+SOLUTIONS:
+1. Replace Switch with Routes, component={X} with element={<X />}, useHistory with useNavigate and Redirect with Navigate.
+2. If migration must wait, install v5 explicitly (npm install react-router-dom@5), but plan to upgrade.
+INCORRECT_CODE:
+[CODE: jsx]
+<Switch>
+  <Route path="/about" component={About} />
+  <Redirect to="/" />
+</Switch>
+const history = useHistory(); history.push('/login');
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+<Routes>
+  <Route path="/about" element={<About />} />
+  <Route path="*" element={<Navigate to="/" replace />} />
+</Routes>
+const navigate = useNavigate(); navigate('/login');
+[/CODE]
+PREVENTION:
+Check the installed major version before following tutorials and read the official upgrade guide.
+KEYWORDS:
+Switch not found react-router-dom, useHistory not exported, Redirect removed, React Router v6 migration, Routes element prop, Navigate, useNavigate
+APPLICABLE_VERSIONS:
+Error occurs with React Router v6 and v7 when using v5 APIs.
+SOURCE:
+https://reactrouter.com/6.30.1/upgrading/v5
+https://reactrouter.com/api/components/Navigate
+==================================================
+ERROR_ID: REACT_016
+TECHNOLOGY: React.js / Vite
+CATEGORY: API Integration / Environment Variables
+ERROR_NAME: Environment variables undefined in React (VITE_ / REACT_APP_ prefix)
+ERROR_MESSAGE:
+No error by itself. Symptoms: import.meta.env.API_URL is undefined, requests go to "undefined/api/users", or ReferenceError: process is not defined in a Vite app.
+DESCRIPTION:
+Frontend build tools only expose environment variables with specific prefixes, and values are embedded at build time. Vite uses import.meta.env with the VITE_ prefix; Create React App used process.env with the REACT_APP_ prefix.
+POSSIBLE_CAUSES:
+1. Missing VITE_ prefix in .env (API_URL instead of VITE_API_URL).
+2. Using process.env in Vite instead of import.meta.env.
+3. Dev server not restarted after editing .env.
+4. Variable not set in the hosting platform before the production build.
+DIAGNOSTIC_STEPS:
+1. console.log(import.meta.env) in development to see available variables.
+2. Check that .env is in the project root (next to package.json/vite.config).
+3. Check the platform's environment variable settings and rebuild.
+SOLUTIONS:
+1. Rename variables with the correct prefix and restart the dev server.
+2. Use import.meta.env.VITE_API_URL in Vite.
+3. Redeploy after changing variables because values are inlined at build time.
+4. Never put secrets in frontend variables; they are visible in the browser bundle.
+INCORRECT_CODE:
+[CODE: jsx]
+// .env: API_URL=http://localhost:5000
+fetch(`${process.env.API_URL}/api/users`);
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+// .env: VITE_API_URL=http://localhost:5000
+const API_URL = import.meta.env.VITE_API_URL;
+fetch(`${API_URL}/api/users`);
+[/CODE]
+PREVENTION:
+Keep a .env.example, validate required variables at startup and remember that frontend variables are public.
+KEYWORDS:
+import.meta.env undefined, VITE_ prefix, REACT_APP_ prefix, process is not defined, env variables React, .env not working, build time variables
+APPLICABLE_VERSIONS:
+Vite 2+; Create React App 4/5 (Create React App is deprecated for new projects since February 2025).
+SOURCE:
+https://vite.dev/guide/env-and-mode
+https://create-react-app.dev/docs/adding-custom-environment-variables/
+==================================================
+ERROR_ID: REACT_017
+TECHNOLOGY: React.js
+CATEGORY: API Integration Problem
+ERROR_NAME: Race conditions and missing cleanup in data fetching
+ERROR_MESSAGE:
+No error message in React 18+. Symptoms: stale data replaces newer data when switching quickly between items; older React versions warned: "Can't perform a React state update on an unmounted component."
+DESCRIPTION:
+When an effect starts a request and the dependency changes (or the component unmounts) before it finishes, the old response can still update state and overwrite newer results.
+POSSIBLE_CAUSES:
+1. No cleanup function in the fetching effect.
+2. Responses arriving out of order.
+DIAGNOSTIC_STEPS:
+1. Throttle the network in DevTools and switch quickly between items.
+2. Check whether displayed data matches the selected item.
+SOLUTIONS:
+1. Use an AbortController and abort in the cleanup function.
+2. Or use an "ignore" flag in the cleanup.
+3. Use a data-fetching library (TanStack Query, SWR) that handles this.
+INCORRECT_CODE:
+[CODE: jsx]
+useEffect(() => {
+  fetch(`/api/users/${id}`).then((r) => r.json()).then(setUser);
+}, [id]);
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+useEffect(() => {
+  const controller = new AbortController();
+  fetch(`/api/users/${id}`, { signal: controller.signal })
+    .then((r) => r.json())
+    .then(setUser)
+    .catch((err) => { if (err.name !== 'AbortError') setError(err.message); });
+  return () => controller.abort();
+}, [id]);
+[/CODE]
+PREVENTION:
+Always return a cleanup from effects that start async work, or use a dedicated server-state library.
+KEYWORDS:
+race condition fetch, AbortController, useEffect cleanup, stale response, state update on unmounted component, ignore flag, TanStack Query, SWR
+APPLICABLE_VERSIONS:
+React 16.8+. The unmounted state update warning was removed in React 18.
+SOURCE:
+https://react.dev/learn/synchronizing-with-effects#fetching-data
+https://developer.mozilla.org/en-US/docs/Web/API/AbortController
+==================================================
+ERROR_ID: REACT_018
+TECHNOLOGY: React.js
+CATEGORY: Component Lifecycle
+ERROR_NAME: useEffect runs twice in development (StrictMode)
+ERROR_MESSAGE:
+No error message. Symptoms: API called twice, console logs printed twice, duplicate subscriptions in development only.
+DESCRIPTION:
+In development, React StrictMode intentionally mounts, unmounts and remounts components once to reveal effects that are missing cleanup. This does not happen in production builds.
+POSSIBLE_CAUSES:
+1. App wrapped in <StrictMode> (default in Vite and other templates).
+2. Effects without cleanup that create subscriptions, timers or connections.
+DIAGNOSTIC_STEPS:
+1. Check main.jsx for <StrictMode>.
+2. Check whether the duplication happens in a production build (npm run build and preview).
+SOLUTIONS:
+1. Write a cleanup function so running the effect twice is harmless.
+2. Do not remove StrictMode only to hide the symptom.
+3. For non-idempotent actions (for example POST requests), trigger them from event handlers, not effects.
+INCORRECT_CODE:
+[CODE: jsx]
+useEffect(() => {
+  socket.connect(); // connects twice, never disconnects
+}, []);
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+useEffect(() => {
+  socket.connect();
+  return () => socket.disconnect();
+}, []);
+[/CODE]
+PREVENTION:
+Design every effect to be safely repeatable with matching cleanup.
+KEYWORDS:
+useEffect runs twice, StrictMode double render, API called twice, development only, effect cleanup, React 18 strict mode
+APPLICABLE_VERSIONS:
+React 18+ in development with StrictMode.
+SOURCE:
+https://react.dev/reference/react/StrictMode
+https://react.dev/learn/synchronizing-with-effects#how-to-handle-the-effect-firing-twice-in-development
+==================================================
+ERROR_ID: REACT_019
+TECHNOLOGY: React.js
+CATEGORY: Component Lifecycle / Async
+ERROR_NAME: async function passed directly to useEffect
+ERROR_MESSAGE:
+Warning: useEffect must not return anything besides a function, which is used for clean-up.
+It looks like you wrote useEffect(async () => ...) or returned a Promise. Instead, write the async function inside your effect and call it immediately.
+DESCRIPTION:
+An async function always returns a Promise. useEffect expects the callback to return nothing or a cleanup function, so passing an async function breaks cleanup handling.
+POSSIBLE_CAUSES:
+1. Writing useEffect(async () => { await ... }).
+DIAGNOSTIC_STEPS:
+1. Look for the async keyword directly in the useEffect callback.
+SOLUTIONS:
+1. Define an async function inside the effect and call it.
+2. Handle errors with try/catch inside the async function.
+INCORRECT_CODE:
+[CODE: jsx]
+useEffect(async () => {
+  const res = await fetch('/api/stats');
+  setStats(await res.json());
+}, []);
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+useEffect(() => {
+  let ignore = false;
+  async function load() {
+    try {
+      const res = await fetch('/api/stats');
+      const data = await res.json();
+      if (!ignore) setStats(data);
+    } catch (e) {
+      if (!ignore) setError(e.message);
+    }
+  }
+  load();
+  return () => { ignore = true; };
+}, []);
+[/CODE]
+PREVENTION:
+Never mark the effect callback async; keep async logic in inner functions.
+KEYWORDS:
+useEffect async, useEffect must not return anything besides a function, returned a Promise, async effect, cleanup function, await in useEffect
+APPLICABLE_VERSIONS:
+React 16.8+.
+SOURCE:
+https://react.dev/reference/react/useEffect#fetching-data-with-effects
+==================================================
+ERROR_ID: REACT_020
+TECHNOLOGY: React.js
+CATEGORY: Component Rendering / Events
+ERROR_NAME: Event handler called during render (onClick={fn()})
+ERROR_MESSAGE:
+No error message in simple cases. Symptoms: handler runs on page load instead of on click, API requests sent at render; if the handler updates state it causes "Too many re-renders."
+DESCRIPTION:
+JSX attributes receive values. onClick={handleDelete(id)} calls handleDelete during render and passes its return value as the handler.
+POSSIBLE_CAUSES:
+1. Adding parentheses to pass arguments.
+2. Misunderstanding the difference between a function reference and a function call.
+DIAGNOSTIC_STEPS:
+1. Add console.log in the handler and reload; if it logs without clicking, it is being called during render.
+SOLUTIONS:
+1. Pass a reference: onClick={handleSave}.
+2. Wrap calls with arguments in an arrow function: onClick={() => handleDelete(id)}.
+INCORRECT_CODE:
+[CODE: jsx]
+<button onClick={handleDelete(item.id)}>Delete</button>
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+<button onClick={() => handleDelete(item.id)}>Delete</button>
+[/CODE]
+PREVENTION:
+Remember: event props take functions. Use arrow functions whenever arguments are needed.
+KEYWORDS:
+onClick called on render, function called immediately, event handler parentheses, arrow function onClick, pass arguments to handler
+APPLICABLE_VERSIONS:
+All React versions.
+SOURCE:
+https://react.dev/learn/responding-to-events
+==================================================
+ERROR_ID: REACT_021
+TECHNOLOGY: React.js
+CATEGORY: Component Rendering / SSR
+ERROR_NAME: Hydration mismatch
+ERROR_MESSAGE:
+React 19: Hydration failed because the server rendered HTML didn't match the client. As a result this tree will be regenerated on the client.
+React 18: Hydration failed because the initial UI does not match what was rendered on the server.
+React 18: Text content does not match server-rendered HTML.
+DESCRIPTION:
+In server-side rendering (Next.js, Remix, React Router framework mode), the HTML generated on the server must match the first client render. Differences force React to re-render on the client and can cause flicker or lost state.
+POSSIBLE_CAUSES:
+1. Rendering values that differ between server and client: Date.now(), Math.random(), locale-formatted dates.
+2. Using window, localStorage or typeof window checks during render.
+3. Invalid HTML nesting (for example <div> inside <p>, or <a> inside <a>).
+4. Browser extensions modifying the HTML before hydration.
+DIAGNOSTIC_STEPS:
+1. Read the diff shown in the error overlay (React 19 and Next.js show which element differs).
+2. Test in an incognito window without extensions.
+3. Validate HTML nesting.
+SOLUTIONS:
+1. Move browser-only values into useEffect and render a stable placeholder first.
+2. Fix invalid HTML nesting.
+3. For unavoidable differences in a single text node (for example a timestamp), use suppressHydrationWarning on that element.
+INCORRECT_CODE:
+[CODE: jsx]
+function Clock() {
+  return <p>{new Date().toLocaleTimeString()}</p>;
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+function Clock() {
+  const [time, setTime] = useState(null);
+  useEffect(() => setTime(new Date().toLocaleTimeString()), []);
+  return <p>{time ?? '--:--'}</p>;
+}
+[/CODE]
+PREVENTION:
+Keep the initial render deterministic and put browser-only logic in effects.
+KEYWORDS:
+Hydration failed, hydration mismatch, server rendered HTML didn't match the client, Text content does not match, SSR, Next.js hydration error, suppressHydrationWarning, invalid nesting
+APPLICABLE_VERSIONS:
+React 18 and 19 with SSR frameworks.
+SOURCE:
+https://react.dev/reference/react-dom/client/hydrateRoot#handling-different-client-and-server-content
+https://nextjs.org/docs/messages/react-hydration-error
+==================================================
+ERROR_ID: REACT_022
+TECHNOLOGY: React.js
+CATEGORY: Performance Issue
+ERROR_NAME: Unnecessary re-renders and slow components
+ERROR_MESSAGE:
+No error message. Symptoms: typing lag, slow lists, React DevTools Profiler shows many components re-rendering on every keystroke.
+DESCRIPTION:
+When a parent re-renders, all children re-render by default. Expensive calculations or large lists inside frequently re-rendering components cause performance problems.
+POSSIBLE_CAUSES:
+1. State placed too high in the tree, causing large subtrees to re-render.
+2. Expensive calculations repeated on every render.
+3. New object or function props created every render, which defeat React.memo.
+4. Rendering thousands of list items at once.
+DIAGNOSTIC_STEPS:
+1. Use React DevTools Profiler to record interactions and find components that render often or slowly.
+2. Enable "Highlight updates when components render" in React DevTools.
+SOLUTIONS:
+1. Move state down to the component that needs it.
+2. Memoize expensive calculations with useMemo.
+3. Wrap pure child components in React.memo and pass stable callbacks (useCallback).
+4. Virtualize long lists (for example react-window).
+5. React Compiler (React 19 ecosystem) can automatically memoize when adopted.
+INCORRECT_CODE:
+[CODE: jsx]
+function Page({ items }) {
+  const [query, setQuery] = useState('');
+  const sorted = items.slice().sort(expensiveCompare); // runs on every keystroke
+  return <><input value={query} onChange={(e) => setQuery(e.target.value)} /><List items={sorted} /></>;
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+const List = memo(function List({ items }) { /* render rows */ });
+function Page({ items }) {
+  const [query, setQuery] = useState('');
+  const sorted = useMemo(() => items.slice().sort(expensiveCompare), [items]);
+  return <><input value={query} onChange={(e) => setQuery(e.target.value)} /><List items={sorted} /></>;
+}
+[/CODE]
+PREVENTION:
+Measure before optimizing, keep state local and avoid premature memoization of cheap work.
+KEYWORDS:
+unnecessary re-renders, React performance, React.memo, useMemo, useCallback, Profiler, slow list, virtualization, react-window, React Compiler
+APPLICABLE_VERSIONS:
+React 16.8+; React Compiler requires React 17+ with specific setup (best supported on React 19).
+SOURCE:
+https://react.dev/reference/react/memo
+https://react.dev/reference/react/useMemo
+https://react.dev/reference/react/useCallback
+==================================================
+ERROR_ID: REACT_023
+TECHNOLOGY: React.js
+CATEGORY: Component Rendering Error
+ERROR_NAME: Component name starts with lowercase letter
+ERROR_MESSAGE:
+Warning: <userCard /> is using incorrect casing. Use PascalCase for React components, or lowercase for HTML elements.
+Warning: The tag <userCard> is unrecognized in this browser. If you meant to render a React component, start its name with an uppercase letter.
+DESCRIPTION:
+JSX treats lowercase tags as HTML elements and capitalized tags as components. A component named in lowercase is rendered as an unknown HTML tag, so its content does not appear.
+POSSIBLE_CAUSES:
+1. Component defined or imported with a lowercase name.
+2. Dynamic component stored in a lowercase variable.
+DIAGNOSTIC_STEPS:
+1. Inspect the DOM in DevTools; an unknown element such as <usercard> appears.
+2. Check the component definition and import names.
+SOLUTIONS:
+1. Rename the component to PascalCase.
+2. Assign dynamic components to capitalized variables before rendering.
+INCORRECT_CODE:
+[CODE: jsx]
+function userCard() { return <div>User</div>; }
+const tag = isAdmin ? adminPanel : userCard;
+return <tag />;
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+function UserCard() { return <div>User</div>; }
+const Panel = isAdmin ? AdminPanel : UserCard;
+return <Panel />;
+[/CODE]
+PREVENTION:
+Name components and component files in PascalCase consistently.
+KEYWORDS:
+incorrect casing, PascalCase, tag is unrecognized in this browser, lowercase component, component not rendering, dynamic component, JSX naming
+APPLICABLE_VERSIONS:
+All React versions.
+SOURCE:
+https://react.dev/learn/your-first-component#defining-a-component
+==================================================
+ERROR_ID: REACT_024
+TECHNOLOGY: React.js
+CATEGORY: Component Rendering / Import Export
+ERROR_NAME: Element type is invalid (got: undefined)
+ERROR_MESSAGE:
+Element type is invalid: expected a string (for built-in components) or a class/function (for composite components) but got: undefined. You likely forgot to export your component from the file it's defined in, or you might have mixed up default and named imports.
+DESCRIPTION:
+React tried to render a component whose imported value is undefined (or an object), usually because the import style does not match the export style.
+POSSIBLE_CAUSES:
+1. Default export imported with braces, or named export imported without braces.
+2. Component not exported at all.
+3. Wrong import path pointing to another file, or a circular import.
+4. Importing a component from a library version where it was renamed or removed.
+DIAGNOSTIC_STEPS:
+1. Check the component name mentioned in "Check the render method of X".
+2. console.log the imported value.
+3. Compare export default vs export function in the source file.
+SOLUTIONS:
+1. Match import and export styles.
+2. Export the component.
+3. Fix the path or library import.
+INCORRECT_CODE:
+[CODE: jsx]
+// Navbar.jsx
+export default function Navbar() { return <nav />; }
+// App.jsx
+import { Navbar } from './Navbar'; // undefined
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+// App.jsx
+import Navbar from './Navbar';
+// or change Navbar.jsx to: export function Navbar() { ... } and keep the named import
+[/CODE]
+PREVENTION:
+Prefer one export convention (for example named exports) across the project and rely on editor auto-imports.
+KEYWORDS:
+Element type is invalid, expected a string or a class/function but got undefined, default import named import mismatch, forgot to export component, check the render method
+APPLICABLE_VERSIONS:
+All React versions.
+SOURCE:
+https://react.dev/learn/importing-and-exporting-components
+==================================================
+ERROR_ID: REACT_025
+TECHNOLOGY: React.js
+CATEGORY: Component Rendering Error / Error Handling
+ERROR_NAME: Rendering error crashes the whole app (no Error Boundary)
+ERROR_MESSAGE:
+No single message. Symptom: the entire screen becomes blank (white screen) and the console shows an uncaught error thrown during rendering, for example TypeError: Cannot read properties of null (reading 'title').
+DESCRIPTION:
+If a component throws during rendering and no error boundary catches it, React unmounts the whole root, leaving an empty page.
+POSSIBLE_CAUSES:
+1. Unexpected null or undefined data during render.
+2. No error boundary around routes or risky widgets.
+3. Expecting try/catch around JSX to catch render errors of child components.
+DIAGNOSTIC_STEPS:
+1. Open the browser console and read the first error and component stack.
+2. Reproduce with React DevTools to identify the failing component.
+SOLUTIONS:
+1. Fix the underlying error (null checks, data validation).
+2. Add error boundaries around routes and independent sections. Error boundaries are class components (or use the react-error-boundary package).
+3. Note: error boundaries do not catch errors in event handlers or async code; handle those with try/catch.
+INCORRECT_CODE:
+[CODE: jsx]
+root.render(<App />); // any render error blanks the page
+[/CODE]
+CORRECT_CODE:
+[CODE: jsx]
+class ErrorBoundary extends React.Component {
+  state = { hasError: false };
+  static getDerivedStateFromError() { return { hasError: true }; }
+  componentDidCatch(error, info) { console.error(error, info.componentStack); }
+  render() {
+    return this.state.hasError ? <p>Something went wrong.</p> : this.props.children;
+  }
+}
+root.render(<ErrorBoundary><App /></ErrorBoundary>);
+[/CODE]
+PREVENTION:
+Wrap routes and major sections in error boundaries, log errors to a monitoring service and validate API data.
+KEYWORDS:
+white screen, blank page React, Error Boundary, getDerivedStateFromError, componentDidCatch, react-error-boundary, uncaught render error
+APPLICABLE_VERSIONS:
+React 16+ (error boundaries). React 19 adds root options onCaughtError and onUncaughtError.
+SOURCE:
+https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary
+https://react.dev/reference/react-dom/client/createRoot#parameters
+==================================================

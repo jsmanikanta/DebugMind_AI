@@ -1,0 +1,1142 @@
+==================================================
+ERROR_ID: NODE_001
+TECHNOLOGY: Node.js
+CATEGORY: Runtime Error / Port Conflict
+ERROR_NAME: EADDRINUSE
+ERROR_MESSAGE:
+Error: listen EADDRINUSE: address already in use :::3000
+DESCRIPTION:
+Node.js could not bind the HTTP server to the requested port because another process (or another instance of the same app) is already listening on that port and address.
+POSSIBLE_CAUSES:
+1. A previous instance of the server is still running (for example, a terminal left open or a crashed nodemon child process).
+2. Another application (another dev server, Docker container, database tool) uses the same port.
+3. The code calls server.listen() or app.listen() twice.
+DIAGNOSTIC_STEPS:
+1. Find the process using the port.
+   Windows (PowerShell or CMD): netstat -ano | findstr :3000
+   Linux/macOS: lsof -i :3000   or   ss -ltnp | grep 3000
+2. Note the PID in the last column (Windows) or PID column (Linux) and identify the program.
+3. Search the code for more than one listen() call.
+SOLUTIONS:
+1. Stop the process gracefully first, then forcefully only if needed.
+   Windows: taskkill /PID <pid>   (add /F to force)
+   Linux/macOS: kill <pid>   (kill -9 <pid> forces termination; the process gets no chance to clean up, close files or flush data, so use it only when a normal kill fails)
+2. Run the app on another port using an environment variable.
+3. Remove duplicate listen() calls.
+INCORRECT_CODE:
+[CODE: javascript]
+app.listen(3000);
+app.listen(3000); // second call fails with EADDRINUSE
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const PORT = process.env.PORT || 3000;
+const server = app.listen(PORT, () => console.log(`Listening on ${PORT}`));
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`Port ${PORT} is busy. Set PORT to another value.`);
+    process.exit(1);
+  }
+  throw err;
+});
+[/CODE]
+PREVENTION:
+Read the port from process.env.PORT, handle the server 'error' event, and stop dev servers cleanly with Ctrl+C. Handle SIGINT/SIGTERM to close the server gracefully.
+KEYWORDS:
+EADDRINUSE, address already in use, port in use, port 3000 busy, listen error, netstat, lsof, taskkill, kill process, server.listen, nodemon port
+APPLICABLE_VERSIONS:
+All Node.js versions. Commands depend on the operating system.
+SOURCE:
+https://nodejs.org/api/errors.html#common-system-errors
+https://nodejs.org/api/net.html#serverlisten
+==================================================
+ERROR_ID: NODE_002
+TECHNOLOGY: Node.js
+CATEGORY: Module Error
+ERROR_NAME: MODULE_NOT_FOUND (Cannot find module)
+ERROR_MESSAGE:
+Error: Cannot find module 'express'
+Require stack:
+- /home/user/app/index.js
+code: 'MODULE_NOT_FOUND'
+DESCRIPTION:
+The CommonJS require() resolver could not locate a package in node_modules or a local file at the given relative path.
+POSSIBLE_CAUSES:
+1. The package was never installed or node_modules was deleted.
+2. The package is installed in a different folder than where Node.js is executed.
+3. A relative path is wrong (missing ./, wrong folder, wrong letter case on Linux).
+4. The entry file named in package.json "main" or the start script does not exist.
+DIAGNOSTIC_STEPS:
+1. Check that the package is listed in package.json dependencies.
+2. Run: npm ls express
+3. Confirm the current working directory contains package.json (Windows: dir, Linux: ls).
+4. For local files, verify the exact file name and case.
+SOLUTIONS:
+1. Install the missing package: npm install express
+2. Reinstall all dependencies: npm install (or npm ci when package-lock.json exists).
+3. Fix local paths: use require('./utils/db') instead of require('utils/db').
+4. If dependencies are corrupted, delete node_modules and reinstall. Deleting node_modules is safe because it is regenerated from package.json and the lockfile; do not delete package-lock.json unless you intend to re-resolve versions.
+   Windows (PowerShell): Remove-Item -Recurse -Force node_modules; npm install
+   Linux/macOS: rm -rf node_modules && npm install
+INCORRECT_CODE:
+[CODE: javascript]
+const db = require('config/db'); // treated as a package name, not a file
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const db = require('./config/db');
+[/CODE]
+PREVENTION:
+Always commit package.json and package-lock.json, run npm install after cloning, use relative paths for local modules and keep file name casing consistent.
+KEYWORDS:
+Cannot find module, MODULE_NOT_FOUND, require stack, missing dependency, node_modules, npm install, relative path, case sensitive file name
+APPLICABLE_VERSIONS:
+All Node.js versions using CommonJS. For ES modules see NODE_006 (ERR_MODULE_NOT_FOUND).
+SOURCE:
+https://nodejs.org/api/modules.html
+https://docs.npmjs.com/cli/v10/commands/npm-install
+==================================================
+ERROR_ID: NODE_003
+TECHNOLOGY: Node.js
+CATEGORY: CommonJS and ES Modules Compatibility
+ERROR_NAME: ERR_REQUIRE_ESM
+ERROR_MESSAGE:
+Error [ERR_REQUIRE_ESM]: require() of ES Module /app/node_modules/node-fetch/src/index.js from /app/index.js not supported.
+Instead change the require of index.js in /app/index.js to a dynamic import() which is available in all CommonJS modules.
+DESCRIPTION:
+A CommonJS file used require() to load a package that is published only as an ES module. Older Node.js versions cannot load ESM synchronously through require().
+POSSIBLE_CAUSES:
+1. A dependency upgraded to an ESM-only major version (for example node-fetch v3, chalk v5, nanoid v4).
+2. The project is CommonJS but imports an ESM-only package.
+3. The Node.js version does not support require(esm).
+DIAGNOSTIC_STEPS:
+1. Check the dependency's package.json for "type": "module" or an "exports" map without a "require" condition.
+2. Check the Node.js version: node -v
+3. Check the project package.json "type" field.
+SOLUTIONS:
+1. Use dynamic import() inside CommonJS.
+2. Convert the project to ESM by adding "type": "module" and using import syntax.
+3. Pin the last CommonJS-compatible major version of the dependency (for example node-fetch@2) if migration is not possible.
+4. Upgrade Node.js: require() of synchronous ES modules (without top-level await) is enabled by default in Node.js 22.12+ and 20.19+.
+INCORRECT_CODE:
+[CODE: javascript]
+// CommonJS file
+const fetch = require('node-fetch'); // node-fetch v3 is ESM-only
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+// Option A: dynamic import in CommonJS
+async function getData(url) {
+  const { default: fetch } = await import('node-fetch');
+  return (await fetch(url)).json();
+}
+// Option B: Node.js 18+ has a global fetch, so no package is needed
+const res = await fetch('https://example.com/api');
+[/CODE]
+PREVENTION:
+Read release notes before upgrading major versions, prefer built-in APIs (global fetch in Node.js 18+), and choose one module system for the project.
+KEYWORDS:
+ERR_REQUIRE_ESM, require() of ES Module not supported, ESM-only package, dynamic import, node-fetch v3, chalk v5, CommonJS ESM interop, require(esm)
+APPLICABLE_VERSIONS:
+Occurs on Node.js versions before 20.19 and 22.12 (and later versions where require(esm) is disabled or the module uses top-level await).
+SOURCE:
+https://nodejs.org/api/esm.html
+https://nodejs.org/api/modules.html#loading-ecmascript-modules-using-require
+https://nodejs.org/api/errors.html#err_require_esm
+==================================================
+ERROR_ID: NODE_004
+TECHNOLOGY: Node.js
+CATEGORY: CommonJS and ES Modules Compatibility
+ERROR_NAME: Cannot use import statement outside a module
+ERROR_MESSAGE:
+SyntaxError: Cannot use import statement outside a module
+DESCRIPTION:
+Node.js treated the file as CommonJS, but the file contains ES module import/export syntax.
+POSSIBLE_CAUSES:
+1. package.json does not contain "type": "module" and the file ends with .js.
+2. A test runner or tool runs the file as CommonJS.
+3. The file is inside a subfolder with its own package.json that sets "type": "commonjs".
+DIAGNOSTIC_STEPS:
+1. Open the nearest package.json and check the "type" field.
+2. Check the file extension (.js, .mjs, .cjs).
+3. Check the Node.js version; recent versions (22.7+, 20.19+) can detect ESM syntax automatically but still recommend declaring the type.
+SOLUTIONS:
+1. Add "type": "module" to package.json to treat .js files as ESM.
+2. Or rename the file to .mjs.
+3. Or keep CommonJS and use require()/module.exports.
+4. For Jest, configure ESM support or use a transform; do not mix syntaxes randomly.
+INCORRECT_CODE:
+[CODE: json]
+{ "name": "api", "main": "index.js" }
+[/CODE]
+[CODE: javascript]
+import express from 'express'; // fails: file is treated as CommonJS
+[/CODE]
+CORRECT_CODE:
+[CODE: json]
+{ "name": "api", "type": "module", "main": "index.js" }
+[/CODE]
+[CODE: javascript]
+import express from 'express';
+[/CODE]
+PREVENTION:
+Decide on ESM or CommonJS at project start, set "type" explicitly in package.json, and use .mjs/.cjs extensions for exceptions.
+KEYWORDS:
+Cannot use import statement outside a module, SyntaxError import, type module, package.json type, mjs, cjs, ESM, CommonJS, MODULE_TYPELESS_PACKAGE_JSON
+APPLICABLE_VERSIONS:
+Node.js 12+ (ESM support). Automatic syntax detection behavior varies by version.
+SOURCE:
+https://nodejs.org/api/packages.html#type
+https://nodejs.org/api/esm.html#enabling
+==================================================
+ERROR_ID: NODE_005
+TECHNOLOGY: Node.js
+CATEGORY: CommonJS and ES Modules Compatibility
+ERROR_NAME: require is not defined in ES module scope
+ERROR_MESSAGE:
+ReferenceError: require is not defined in ES module scope, you can use import instead
+DESCRIPTION:
+The file runs as an ES module ("type": "module" or .mjs), where require, module.exports and exports do not exist.
+POSSIBLE_CAUSES:
+1. The project was switched to "type": "module" but old files still use require().
+2. Code copied from a CommonJS example.
+3. module.exports used in an ESM file (ReferenceError: module is not defined in ES module scope).
+DIAGNOSTIC_STEPS:
+1. Check package.json "type" and the file extension.
+2. Search the project for require( and module.exports.
+SOLUTIONS:
+1. Replace require() with import and module.exports with export.
+2. If require is truly needed (for example to load JSON or a CommonJS-only package), create it with createRequire.
+3. Rename the file to .cjs if it must stay CommonJS.
+INCORRECT_CODE:
+[CODE: javascript]
+// package.json has "type": "module"
+const express = require('express');
+module.exports = app;
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+import express from 'express';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const config = require('./config.json'); // optional: loading JSON
+const app = express();
+export default app;
+[/CODE]
+PREVENTION:
+Convert all files when migrating to ESM, enable an ESLint rule set for ESM, and avoid mixing module systems inside one package.
+KEYWORDS:
+require is not defined, ES module scope, module is not defined, exports is not defined, createRequire, import instead of require, type module
+APPLICABLE_VERSIONS:
+Node.js 12+ ESM. createRequire is available in Node.js 12.2+.
+SOURCE:
+https://nodejs.org/api/esm.html#no-require-exports-or-moduleexports
+https://nodejs.org/api/module.html#modulecreaterequirefilename
+==================================================
+ERROR_ID: NODE_006
+TECHNOLOGY: Node.js
+CATEGORY: Module Error (ES Modules)
+ERROR_NAME: ERR_MODULE_NOT_FOUND (missing file extension)
+ERROR_MESSAGE:
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/app/src/utils' imported from /app/src/index.js
+Did you mean to import "./utils.js"?
+DESCRIPTION:
+In ES modules, Node.js does not guess file extensions or index files for relative imports. The specifier must include the full file name.
+POSSIBLE_CAUSES:
+1. Relative import written without the .js extension.
+2. Importing a directory and expecting index.js to load automatically.
+3. Wrong path or letter case.
+4. Package not installed (same message with a bare package name).
+DIAGNOSTIC_STEPS:
+1. Read the "Did you mean" hint in the message.
+2. Verify the file exists at the exact path and case.
+3. For packages, run npm ls <package>.
+SOLUTIONS:
+1. Add the extension: import { x } from './utils.js'
+2. Import index files explicitly: './routes/index.js'
+3. In TypeScript compiled to ESM, write .js extensions in the .ts source imports (with "module": "NodeNext").
+4. Install missing packages with npm install.
+INCORRECT_CODE:
+[CODE: javascript]
+import { connectDB } from './config/db';
+import routes from './routes';
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+import { connectDB } from './config/db.js';
+import routes from './routes/index.js';
+[/CODE]
+PREVENTION:
+Always write full relative paths with extensions in ESM projects and use editor auto-import settings that add extensions.
+KEYWORDS:
+ERR_MODULE_NOT_FOUND, Cannot find module imported from, file extension required, ESM mandatory extensions, directory import, ERR_UNSUPPORTED_DIR_IMPORT, NodeNext
+APPLICABLE_VERSIONS:
+Node.js 12+ ES modules.
+SOURCE:
+https://nodejs.org/api/esm.html#mandatory-file-extensions
+https://nodejs.org/api/errors.html#err_module_not_found
+==================================================
+ERROR_ID: NODE_007
+TECHNOLOGY: Node.js
+CATEGORY: CommonJS and ES Modules Compatibility
+ERROR_NAME: __dirname is not defined in ES module scope
+ERROR_MESSAGE:
+ReferenceError: __dirname is not defined in ES module scope
+DESCRIPTION:
+The CommonJS variables __dirname and __filename are not available inside ES modules.
+POSSIBLE_CAUSES:
+1. Using path.join(__dirname, ...) after switching to "type": "module".
+2. Copying CommonJS examples for express.static or file paths into ESM code.
+DIAGNOSTIC_STEPS:
+1. Confirm the file is ESM (package.json "type": "module" or .mjs extension).
+2. Check node -v to see whether import.meta.dirname is available.
+SOLUTIONS:
+1. Node.js 20.11+ / 21.2+: use import.meta.dirname and import.meta.filename.
+2. Older versions: derive them from import.meta.url using fileURLToPath.
+INCORRECT_CODE:
+[CODE: javascript]
+import path from 'node:path';
+app.use(express.static(path.join(__dirname, 'public')));
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+// Node.js 20.11+: const __dirname = import.meta.dirname;
+app.use(express.static(path.join(__dirname, 'public')));
+[/CODE]
+PREVENTION:
+Use import.meta.dirname in modern Node.js, or keep a small helper module that exports the directory path.
+KEYWORDS:
+__dirname is not defined, __filename is not defined, ES module scope, import.meta.url, import.meta.dirname, fileURLToPath, path.join ESM
+APPLICABLE_VERSIONS:
+import.meta.dirname: Node.js 20.11+ and 21.2+. fileURLToPath approach works on all ESM-capable versions.
+SOURCE:
+https://nodejs.org/api/esm.html#importmetadirname
+https://nodejs.org/api/url.html#urlfileurltopathurl-options
+==================================================
+ERROR_ID: NODE_008
+TECHNOLOGY: Node.js / npm
+CATEGORY: npm Dependency Error
+ERROR_NAME: ERESOLVE unable to resolve dependency tree
+ERROR_MESSAGE:
+npm ERR! code ERESOLVE
+npm ERR! ERESOLVE unable to resolve dependency tree
+npm ERR! Could not resolve dependency:
+npm ERR! peer react@"^17.0.0" from some-library@2.1.0
+(npm 10 prints the prefix "npm error" instead of "npm ERR!")
+DESCRIPTION:
+npm 7+ installs peer dependencies automatically and stops when two packages require incompatible versions of the same peer dependency.
+POSSIBLE_CAUSES:
+1. A library declares a peer dependency range that does not include the installed version (for example it supports React 17 but the project uses React 18 or 19).
+2. Mixing package versions after a major upgrade.
+3. Outdated library that has not updated its peer range.
+DIAGNOSTIC_STEPS:
+1. Read the "Could not resolve dependency" and "Conflicting peer dependency" lines.
+2. Run: npm ls <package> to see the current tree.
+3. Check whether a newer version of the conflicting library supports your version: npm view some-library peerDependencies
+SOLUTIONS:
+1. Upgrade the conflicting library to a version that supports your dependency version (preferred).
+2. Align versions (for example downgrade one package to a compatible version).
+3. As a temporary workaround: npm install --legacy-peer-deps. This skips peer dependency installation and checking, which can lead to runtime errors if the versions are truly incompatible.
+4. Avoid --force unless you understand the risk; it overrides conflict protection.
+5. Use "overrides" in package.json to force a specific nested version when you have verified compatibility.
+INCORRECT_CODE:
+Not Applicable
+CORRECT_CODE:
+[CODE: json]
+{
+  "overrides": {
+    "some-library": { "react": "$react" }
+  }
+}
+[/CODE]
+PREVENTION:
+Upgrade related packages together, check peerDependencies before installing, commit package-lock.json and use npm ci in CI.
+KEYWORDS:
+ERESOLVE, unable to resolve dependency tree, peer dependency conflict, legacy-peer-deps, npm force, overrides, conflicting peer dependency, npm 7
+APPLICABLE_VERSIONS:
+npm 7 and later (npm 6 only warned about peer dependencies).
+SOURCE:
+https://docs.npmjs.com/cli/v10/using-npm/config#legacy-peer-deps
+https://docs.npmjs.com/cli/v10/configuring-npm/package-json#overrides
+https://docs.npmjs.com/cli/v10/commands/npm-install
+==================================================
+ERROR_ID: NODE_009
+TECHNOLOGY: Node.js / npm
+CATEGORY: npm Dependency Error / Permissions
+ERROR_NAME: EACCES permission denied during global install
+ERROR_MESSAGE:
+npm ERR! Error: EACCES: permission denied, mkdir '/usr/local/lib/node_modules/nodemon'
+DESCRIPTION:
+npm tried to write global packages into a system directory owned by root, and the current user does not have write permission.
+POSSIBLE_CAUSES:
+1. Node.js installed system-wide (Linux/macOS package installer) with a root-owned global prefix.
+2. A previous sudo npm install changed folder ownership.
+3. On Windows, an antivirus or a terminal without permission locks the npm folder (EPERM).
+DIAGNOSTIC_STEPS:
+1. Check the global prefix: npm config get prefix
+2. Linux/macOS: ls -ld $(npm config get prefix)/lib/node_modules
+3. Check whether ~/.npm contains root-owned files: ls -la ~/.npm
+SOLUTIONS:
+1. Recommended: reinstall Node.js using a version manager (nvm on Linux/macOS, nvm-windows or fnm on Windows) so global packages live in your user directory.
+2. Change the npm global prefix to a user directory:
+   Linux/macOS: mkdir -p ~/.npm-global && npm config set prefix ~/.npm-global, then add ~/.npm-global/bin to PATH.
+3. Avoid sudo npm install -g. It runs package install scripts as root, which is a security risk, and can create more root-owned files.
+4. Prefer npx or local devDependencies instead of global installs.
+INCORRECT_CODE:
+[CODE: bash]
+sudo npm install -g nodemon   # works but runs scripts as root and causes future permission problems
+[/CODE]
+CORRECT_CODE:
+[CODE: bash]
+npm install --save-dev nodemon
+npx nodemon index.js
+[/CODE]
+PREVENTION:
+Use a Node version manager and install tools as devDependencies run through npx or npm scripts.
+KEYWORDS:
+EACCES, permission denied, npm global install, sudo npm, npm prefix, nvm, EPERM, /usr/local/lib/node_modules
+APPLICABLE_VERSIONS:
+All npm versions; mainly Linux and macOS. Windows usually shows EPERM.
+SOURCE:
+https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally
+https://docs.npmjs.com/downloading-and-installing-node-js-and-npm
+==================================================
+ERROR_ID: NODE_010
+TECHNOLOGY: Node.js
+CATEGORY: File System Error
+ERROR_NAME: ENOENT no such file or directory
+ERROR_MESSAGE:
+Error: ENOENT: no such file or directory, open './data/config.json'
+DESCRIPTION:
+A file system operation targeted a path that does not exist. Relative paths in fs calls are resolved from the current working directory (process.cwd()), not from the file containing the code.
+POSSIBLE_CAUSES:
+1. The script is started from a different directory than expected.
+2. Typo or wrong letter case in the file name (Linux is case-sensitive).
+3. The parent directory does not exist when writing a file.
+4. The file was not included in the build or deployment.
+DIAGNOSTIC_STEPS:
+1. Log process.cwd() and the resolved path: console.log(path.resolve('./data/config.json'))
+2. Check that the file exists (Windows: dir data, Linux: ls -l data).
+3. Check err.path in the error object.
+SOLUTIONS:
+1. Build paths relative to the module file using __dirname (CommonJS) or import.meta.dirname (ESM).
+2. Create parent folders before writing: fs.mkdir(dir, { recursive: true }).
+3. Check existence and handle the error instead of crashing.
+INCORRECT_CODE:
+[CODE: javascript]
+const fs = require('node:fs');
+const config = fs.readFileSync('./data/config.json', 'utf8'); // depends on cwd
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const fs = require('node:fs/promises');
+const path = require('node:path');
+async function loadConfig() {
+  const file = path.join(__dirname, 'data', 'config.json');
+  try {
+    return JSON.parse(await fs.readFile(file, 'utf8'));
+  } catch (err) {
+    if (err.code === 'ENOENT') throw new Error(`Config not found at ${file}`);
+    throw err;
+  }
+}
+[/CODE]
+PREVENTION:
+Never rely on process.cwd() for application files; use absolute paths built from the module location and check deployment includes required files.
+KEYWORDS:
+ENOENT, no such file or directory, fs.readFile, open, path.join, __dirname, process.cwd, relative path, file not found, mkdir recursive
+APPLICABLE_VERSIONS:
+All Node.js versions.
+SOURCE:
+https://nodejs.org/api/errors.html#common-system-errors
+https://nodejs.org/api/fs.html
+https://nodejs.org/api/path.html
+==================================================
+ERROR_ID: NODE_011
+TECHNOLOGY: Node.js
+CATEGORY: Promise Rejection Error
+ERROR_NAME: Unhandled Promise Rejection (ERR_UNHANDLED_REJECTION)
+ERROR_MESSAGE:
+[UnhandledPromiseRejection: This error originated either by throwing inside of an async function without a catch block, or by rejecting a promise which was not handled with .catch(). The promise rejected with the reason "..."] { code: 'ERR_UNHANDLED_REJECTION' }
+DESCRIPTION:
+A promise was rejected and no .catch() or try/catch handled it. Since Node.js 15, the default mode is "throw", so the process crashes.
+POSSIBLE_CAUSES:
+1. Calling an async function without await or .catch().
+2. try/catch placed around code that does not await the promise.
+3. A rejected promise stored in a variable and never awaited.
+DIAGNOSTIC_STEPS:
+1. Read the stack trace to find the async function that rejected.
+2. Temporarily add a global listener to log details:
+   process.on('unhandledRejection', (reason) => console.error(reason));
+3. Search for async calls without await (ESLint rule @typescript-eslint/no-floating-promises or no-async-promise-executor helps).
+SOLUTIONS:
+1. Await the promise inside try/catch.
+2. Attach .catch() to promises that are intentionally not awaited.
+3. Keep a global unhandledRejection handler only for logging and graceful shutdown, not as the main error handling.
+INCORRECT_CODE:
+[CODE: javascript]
+async function saveUser(u) { throw new Error('DB down'); }
+function handler() {
+  try {
+    saveUser({}); // not awaited: try/catch cannot catch it
+  } catch (e) { console.error(e); }
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+async function handler() {
+  try {
+    await saveUser({});
+  } catch (e) {
+    console.error('Save failed:', e.message);
+  }
+}
+[/CODE]
+PREVENTION:
+Always await or return promises, use linting for floating promises, and handle errors at every async boundary.
+KEYWORDS:
+UnhandledPromiseRejection, ERR_UNHANDLED_REJECTION, unhandledRejection, promise rejected, missing catch, async error, process crash, --unhandled-rejections
+APPLICABLE_VERSIONS:
+Node.js 15+ crashes by default. Earlier versions printed UnhandledPromiseRejectionWarning.
+SOURCE:
+https://nodejs.org/api/process.html#event-unhandledrejection
+https://nodejs.org/api/cli.html#--unhandled-rejectionsmode
+==================================================
+ERROR_ID: NODE_012
+TECHNOLOGY: Node.js
+CATEGORY: Asynchronous Programming Mistake
+ERROR_NAME: Missing await (Promise { <pending> })
+ERROR_MESSAGE:
+Promise { <pending> }
+(Representative symptom: a variable logs as a pending promise, or properties are undefined.)
+DESCRIPTION:
+An async function always returns a promise. Using its return value without await gives the promise object, not the resolved data.
+POSSIBLE_CAUSES:
+1. Forgetting await before an async call.
+2. Calling await inside a non-async function (SyntaxError: await is only valid in async functions and the top level bodies of modules).
+3. Returning a value from inside a callback instead of the outer function.
+DIAGNOSTIC_STEPS:
+1. Log the value; if it prints Promise { <pending> }, it was not awaited.
+2. Check that the enclosing function is declared async.
+3. Check whether data comes from a callback API that should be promisified.
+SOLUTIONS:
+1. Add await and mark the function async.
+2. Use top-level await only in ES modules.
+3. Convert callback APIs with util.promisify or use the promise versions (fs/promises).
+INCORRECT_CODE:
+[CODE: javascript]
+async function getUser(id) { return db.findUser(id); }
+function show() {
+  const user = getUser(1);
+  console.log(user.name); // undefined: user is a Promise
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+async function show() {
+  const user = await getUser(1);
+  console.log(user.name);
+}
+show().catch(console.error);
+[/CODE]
+PREVENTION:
+Use TypeScript or ESLint rules (require-await, no-floating-promises) and name async functions clearly.
+KEYWORDS:
+Promise pending, missing await, async function returns promise, await is only valid in async functions, undefined result, top-level await, util.promisify
+APPLICABLE_VERSIONS:
+All Node.js versions with async/await (Node.js 7.6+). Top-level await requires ES modules (Node.js 14.8+).
+SOURCE:
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function
+https://nodejs.org/api/util.html#utilpromisifyoriginal
+==================================================
+ERROR_ID: NODE_013
+TECHNOLOGY: Node.js
+CATEGORY: Asynchronous Programming Mistake
+ERROR_NAME: await inside Array.forEach does not wait
+ERROR_MESSAGE:
+No error message. (Symptom: code after the loop runs before async work finishes; results array is empty; responses are sent too early.)
+DESCRIPTION:
+Array.prototype.forEach ignores the promises returned by an async callback, so the outer function does not wait for them.
+POSSIBLE_CAUSES:
+1. Using items.forEach(async (item) => await ...).
+2. Expecting map() with async callbacks to return values instead of promises.
+DIAGNOSTIC_STEPS:
+1. Add logs before and after the loop; the "after" log appears first.
+2. Check if the result variable is filled later than expected.
+SOLUTIONS:
+1. Sequential processing: use for...of with await.
+2. Parallel processing: use Promise.all(items.map(async ...)).
+3. Use Promise.allSettled when some operations may fail and you need all results.
+4. For large lists, limit concurrency (process in batches) to avoid overloading databases or APIs.
+INCORRECT_CODE:
+[CODE: javascript]
+const results = [];
+ids.forEach(async (id) => {
+  results.push(await fetchItem(id));
+});
+console.log(results.length); // 0
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+// parallel
+const results = await Promise.all(ids.map((id) => fetchItem(id)));
+// sequential
+for (const id of ids) {
+  const item = await fetchItem(id);
+  console.log(item);
+}
+[/CODE]
+PREVENTION:
+Never pass async callbacks to forEach. Choose for...of (ordered) or Promise.all (concurrent) explicitly.
+KEYWORDS:
+async forEach, await in loop, Promise.all, for of await, results empty, parallel vs sequential, allSettled, async map
+APPLICABLE_VERSIONS:
+All JavaScript runtimes; behavior depends on the language, not the Node.js version.
+SOURCE:
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/forEach
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all
+==================================================
+ERROR_ID: NODE_014
+TECHNOLOGY: Node.js
+CATEGORY: Runtime Error
+ERROR_NAME: TypeError: Cannot read properties of undefined
+ERROR_MESSAGE:
+TypeError: Cannot read properties of undefined (reading 'name')
+(Older Node.js versions: TypeError: Cannot read property 'name' of undefined)
+DESCRIPTION:
+Code tried to access a property on a value that is undefined or null.
+POSSIBLE_CAUSES:
+1. A function returned nothing or a database query found no record.
+2. Missing await, so the value is a promise or not yet set.
+3. Wrong property path in a nested object or API response.
+4. Missing request body or query parameter.
+DIAGNOSTIC_STEPS:
+1. Use the stack trace line number to find the expression.
+2. Log the parent object before access: console.log(user)
+3. Run with the debugger: node --inspect index.js and inspect values in Chrome DevTools or VS Code.
+SOLUTIONS:
+1. Validate that the value exists before using it and return a clear error.
+2. Use optional chaining (?.) and nullish coalescing (??) where a missing value is acceptable.
+3. Add await where needed.
+INCORRECT_CODE:
+[CODE: javascript]
+const user = await User.findById(id);
+res.json({ name: user.name }); // crashes if user is null
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const user = await User.findById(id);
+if (!user) return res.status(404).json({ error: 'User not found' });
+res.json({ name: user.name, city: user.address?.city ?? 'unknown' });
+[/CODE]
+PREVENTION:
+Validate inputs and external data, handle "not found" cases explicitly, and consider TypeScript with strictNullChecks.
+KEYWORDS:
+Cannot read properties of undefined, Cannot read property of null, TypeError undefined, optional chaining, null check, reading name, nullish coalescing
+APPLICABLE_VERSIONS:
+All Node.js versions. Message wording changed in V8 9.x (Node.js 16.9+). Optional chaining requires Node.js 14+.
+SOURCE:
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Cant_access_property
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Optional_chaining
+https://nodejs.org/en/learn/getting-started/debugging
+==================================================
+ERROR_ID: NODE_015
+TECHNOLOGY: Node.js
+CATEGORY: Runtime Error / Module Export
+ERROR_NAME: TypeError: x is not a function
+ERROR_MESSAGE:
+TypeError: connectDB is not a function
+DESCRIPTION:
+Code called something as a function, but the value is undefined, an object or another type. In Node.js this is very often caused by import/export mismatches.
+POSSIBLE_CAUSES:
+1. Default export imported as named, or named export imported as default.
+2. module.exports = fn in one file but const { fn } = require(...) in another (or the reverse).
+3. Circular dependencies: the module is partially loaded and the export is still undefined.
+4. Typo in the method name or calling a method on the wrong object.
+DIAGNOSTIC_STEPS:
+1. Log the imported value: console.log(typeof connectDB, connectDB)
+2. Compare the export style in the source file with the import style.
+3. Check for circular requires (A requires B and B requires A).
+SOLUTIONS:
+1. Match the export and import styles.
+2. Break circular dependencies by moving shared code into a third module.
+INCORRECT_CODE:
+[CODE: javascript]
+// db.js
+module.exports = { connectDB };
+// index.js
+const connectDB = require('./db');
+connectDB(); // TypeError: connectDB is not a function (it is an object)
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+// index.js
+const { connectDB } = require('./db');
+connectDB();
+[/CODE]
+PREVENTION:
+Use one consistent export convention per project (named exports are easier to refactor) and enable editor IntelliSense or TypeScript.
+KEYWORDS:
+is not a function, TypeError not a function, module.exports, default export, named export, circular dependency, require destructuring, undefined export
+APPLICABLE_VERSIONS:
+All Node.js versions.
+SOURCE:
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Not_a_function
+https://nodejs.org/api/modules.html#cycles
+==================================================
+ERROR_ID: NODE_016
+TECHNOLOGY: Node.js
+CATEGORY: Runtime Error
+ERROR_NAME: ReferenceError: x is not defined
+ERROR_MESSAGE:
+ReferenceError: userId is not defined
+DESCRIPTION:
+The code references a variable that does not exist in the current scope.
+POSSIBLE_CAUSES:
+1. Typo in the variable name or wrong letter case.
+2. Variable declared inside a block (if, for, try) with let/const and used outside it.
+3. Missing import or require.
+4. Using browser globals in Node.js (window, document, localStorage).
+DIAGNOSTIC_STEPS:
+1. Check the line and column in the stack trace.
+2. Search where the variable is declared and confirm its scope.
+3. Run ESLint with the no-undef rule.
+SOLUTIONS:
+1. Fix the spelling or declare the variable in the correct scope.
+2. Add the missing import.
+3. Replace browser-only APIs with Node.js equivalents (globalThis instead of window, files or databases instead of localStorage).
+INCORRECT_CODE:
+[CODE: javascript]
+try {
+  const data = JSON.parse(input);
+} catch (e) { /* ... */ }
+console.log(data); // ReferenceError: data is not defined
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+let data;
+try {
+  data = JSON.parse(input);
+} catch (e) {
+  data = null;
+}
+console.log(data);
+[/CODE]
+PREVENTION:
+Use ESLint (no-undef, no-use-before-define) and keep variable scopes small and clear.
+KEYWORDS:
+ReferenceError, is not defined, variable scope, block scope, let const, window is not defined, document is not defined, typo, temporal dead zone, Cannot access before initialization
+APPLICABLE_VERSIONS:
+All Node.js versions.
+SOURCE:
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Not_defined
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let
+==================================================
+ERROR_ID: NODE_017
+TECHNOLOGY: Node.js
+CATEGORY: Environment Variables
+ERROR_NAME: process.env variable is undefined
+ERROR_MESSAGE:
+No single error message. Typical symptoms:
+TypeError [ERR_INVALID_ARG_TYPE]: The "uri" argument must be of type string. Received undefined
+MongoParseError: Invalid scheme, expected connection string to start with "mongodb://" or "mongodb+srv://"
+DESCRIPTION:
+The application reads an environment variable that was never loaded, so process.env.NAME is undefined.
+POSSIBLE_CAUSES:
+1. The .env file exists but dotenv (or --env-file) is not loaded.
+2. dotenv.config() is called after modules that read process.env.
+3. The .env file is in another directory than process.cwd().
+4. Variable name mismatch, extra spaces or quotes.
+5. Variables not configured on the hosting platform in production.
+DIAGNOSTIC_STEPS:
+1. Log the keys at startup (never print secret values): console.log('DB set:', Boolean(process.env.MONGO_URI))
+2. Check process.cwd() and the .env location.
+3. Confirm the variable name in .env matches exactly.
+SOLUTIONS:
+1. Node.js 20.6+: start with node --env-file=.env index.js
+2. Or install dotenv and load it first: import 'dotenv/config' (ESM) or require('dotenv').config() at the very top.
+3. Specify a path if needed: require('dotenv').config({ path: path.join(__dirname, '.env') })
+4. Validate required variables at startup and fail fast.
+INCORRECT_CODE:
+[CODE: javascript]
+const db = require('./db'); // db.js reads process.env.MONGO_URI here
+require('dotenv').config(); // too late
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+require('dotenv').config();
+const required = ['MONGO_URI', 'JWT_SECRET'];
+for (const key of required) {
+  if (!process.env[key]) throw new Error(`Missing environment variable ${key}`);
+}
+const db = require('./db');
+[/CODE]
+PREVENTION:
+Load configuration first, validate it in one config module, add .env to .gitignore and commit a .env.example without real secrets.
+KEYWORDS:
+process.env undefined, dotenv not working, .env not loaded, env-file, environment variable missing, config, MONGO_URI undefined, JWT_SECRET undefined
+APPLICABLE_VERSIONS:
+--env-file is available in Node.js 20.6+. dotenv works with all supported versions.
+SOURCE:
+https://nodejs.org/api/cli.html#--env-filefile
+https://nodejs.org/api/process.html#processenv
+https://github.com/motdotla/dotenv
+==================================================
+ERROR_ID: NODE_018
+TECHNOLOGY: Node.js
+CATEGORY: Memory Error
+ERROR_NAME: JavaScript heap out of memory
+ERROR_MESSAGE:
+FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory
+(also: FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory)
+DESCRIPTION:
+The V8 heap reached its maximum size and garbage collection could not free enough memory, so the process aborted.
+POSSIBLE_CAUSES:
+1. Memory leak: growing arrays, caches or maps that are never cleared, or event listeners that are never removed.
+2. Loading a very large file or database result fully into memory.
+3. Large builds (webpack, TypeScript, Next.js) exceeding the default heap limit.
+4. Running on a machine or container with little RAM.
+DIAGNOSTIC_STEPS:
+1. Monitor memory: console.log(process.memoryUsage()) periodically.
+2. Take heap snapshots with node --inspect and Chrome DevTools Memory tab, or use --heapsnapshot-near-heap-limit=3.
+3. Check whether memory keeps growing under constant load (leak) or spikes on one operation (large data).
+SOLUTIONS:
+1. Fix leaks: bound caches (LRU), remove listeners, avoid global arrays that grow per request.
+2. Process large data with streams or pagination instead of loading everything.
+3. For legitimately large workloads, raise the heap limit:
+   Linux/macOS: NODE_OPTIONS=--max-old-space-size=4096 npm run build
+   Windows PowerShell: $env:NODE_OPTIONS="--max-old-space-size=4096"; npm run build
+   Do not set it higher than the available RAM.
+INCORRECT_CODE:
+[CODE: javascript]
+const data = fs.readFileSync('huge.log', 'utf8').split('\n'); // whole file in memory
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const readline = require('node:readline');
+const rl = readline.createInterface({ input: fs.createReadStream('huge.log') });
+for await (const line of rl) { processLine(line); }
+[/CODE]
+PREVENTION:
+Use streams for large data, paginate queries, cap cache sizes and monitor memory in production.
+KEYWORDS:
+heap out of memory, Reached heap limit, Allocation failed, max-old-space-size, NODE_OPTIONS, memory leak, heap snapshot, streams, ineffective mark-compacts
+APPLICABLE_VERSIONS:
+All Node.js versions; default heap limits vary by version and available system memory.
+SOURCE:
+https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib
+https://nodejs.org/en/learn/diagnostics/memory/using-heap-snapshot
+https://nodejs.org/api/stream.html
+==================================================
+ERROR_ID: NODE_019
+TECHNOLOGY: Node.js
+CATEGORY: Memory Warning / Event Emitter
+ERROR_NAME: MaxListenersExceededWarning
+ERROR_MESSAGE:
+(node:12345) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 error listeners added to [Socket]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+DESCRIPTION:
+More than 10 listeners for the same event were added to one EventEmitter. This usually means listeners are being added repeatedly (for example on every request) and never removed.
+POSSIBLE_CAUSES:
+1. Calling emitter.on() inside a function that runs many times (per request, per loop iteration).
+2. Not removing listeners after use.
+3. Legitimate design with many listeners (less common).
+DIAGNOSTIC_STEPS:
+1. Run with node --trace-warnings index.js to get a stack trace of where the listener was added.
+2. Check emitter.listenerCount('eventName') over time.
+SOLUTIONS:
+1. Register listeners once at startup, not inside request handlers.
+2. Use emitter.once() for one-time events, or remove listeners with emitter.off().
+3. Only if many listeners are intentional, raise the limit with emitter.setMaxListeners(n). Raising the limit hides real leaks, so fix the cause first.
+INCORRECT_CODE:
+[CODE: javascript]
+app.get('/data', (req, res) => {
+  db.on('error', (e) => console.error(e)); // new listener on every request
+  res.send('ok');
+});
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+db.on('error', (e) => console.error(e)); // registered once
+app.get('/data', (req, res) => res.send('ok'));
+[/CODE]
+PREVENTION:
+Keep listener registration at module or startup level and clean up listeners in long-lived objects.
+KEYWORDS:
+MaxListenersExceededWarning, Possible EventEmitter memory leak detected, setMaxListeners, listener leak, trace-warnings, once, removeListener
+APPLICABLE_VERSIONS:
+All Node.js versions.
+SOURCE:
+https://nodejs.org/api/events.html#eventsdefaultmaxlisteners
+https://nodejs.org/api/events.html#emittersetmaxlistenersn
+==================================================
+ERROR_ID: NODE_020
+TECHNOLOGY: Node.js
+CATEGORY: Runtime Error / Event Emitter
+ERROR_NAME: Unhandled 'error' event
+ERROR_MESSAGE:
+node:events:497
+      throw er; // Unhandled 'error' event
+      ^
+Error: ENOENT: no such file or directory, open 'missing.txt'
+Emitted 'error' event on ReadStream instance at: ...
+DESCRIPTION:
+An EventEmitter (stream, socket, server, child process) emitted an 'error' event with no listener attached. Node.js then throws the error and the process crashes.
+POSSIBLE_CAUSES:
+1. Streams created without an 'error' handler.
+2. Child processes spawned without handling 'error' (for example the command does not exist).
+3. Using pipe() without error handling on every stream.
+DIAGNOSTIC_STEPS:
+1. Read the "Emitted 'error' event on X instance" line to identify the emitter.
+2. Check the underlying error code (ENOENT, ECONNRESET, EPIPE).
+SOLUTIONS:
+1. Attach an 'error' listener to every stream, socket and child process.
+2. Use stream.pipeline() (or stream/promises pipeline), which forwards errors and cleans up streams.
+INCORRECT_CODE:
+[CODE: javascript]
+fs.createReadStream('missing.txt').pipe(res);
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const { pipeline } = require('node:stream/promises');
+try {
+  await pipeline(fs.createReadStream('missing.txt'), res);
+} catch (err) {
+  console.error('Stream failed:', err.code);
+  if (!res.headersSent) res.status(404).end();
+}
+[/CODE]
+PREVENTION:
+Prefer stream.pipeline over pipe(), and treat 'error' handlers as mandatory for all emitters.
+KEYWORDS:
+Unhandled 'error' event, throw er, EventEmitter error, stream error, pipe error, pipeline, ECONNRESET, EPIPE, child_process spawn ENOENT
+APPLICABLE_VERSIONS:
+All Node.js versions. stream/promises pipeline is available in Node.js 15+.
+SOURCE:
+https://nodejs.org/api/events.html#error-events
+https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-options
+==================================================
+ERROR_ID: NODE_021
+TECHNOLOGY: Node.js
+CATEGORY: File System Error / Resource Limits
+ERROR_NAME: EMFILE too many open files
+ERROR_MESSAGE:
+Error: EMFILE: too many open files, open '/app/uploads/file123.png'
+DESCRIPTION:
+The process reached the operating system limit for open file descriptors. Files, sockets and watchers all count toward this limit.
+POSSIBLE_CAUSES:
+1. Opening thousands of files in parallel (for example Promise.all over a huge file list).
+2. File handles or streams not closed.
+3. File watchers (nodemon, webpack) watching very large folders such as node_modules.
+4. Low default limit on Linux/macOS (often 1024 on Linux).
+DIAGNOSTIC_STEPS:
+1. Linux/macOS: check limit with ulimit -n; count process descriptors with lsof -p <pid> | wc -l
+2. Check code for unbounded concurrency over files.
+3. Check whether the error appears only when a watcher starts.
+SOLUTIONS:
+1. Limit concurrency (process files in batches).
+2. Close file handles (filehandle.close()) or use streams that close automatically.
+3. Exclude large folders from watchers.
+4. Linux/macOS: raise the limit for the current shell with ulimit -n 4096 (system-wide changes need admin rights and should be done carefully).
+5. The graceful-fs package queues file operations when EMFILE occurs.
+INCORRECT_CODE:
+[CODE: javascript]
+await Promise.all(files.map((f) => fs.promises.readFile(f))); // 50,000 files at once
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const BATCH = 100;
+for (let i = 0; i < files.length; i += BATCH) {
+  const batch = files.slice(i, i + BATCH);
+  await Promise.all(batch.map((f) => fs.promises.readFile(f)));
+}
+[/CODE]
+PREVENTION:
+Bound concurrency for I/O, always close resources, and keep watchers away from node_modules and build output.
+KEYWORDS:
+EMFILE, too many open files, file descriptors, ulimit, graceful-fs, concurrency limit, file handle leak, ENFILE
+APPLICABLE_VERSIONS:
+All Node.js versions; limits depend on the operating system.
+SOURCE:
+https://nodejs.org/api/errors.html#common-system-errors
+https://nodejs.org/api/fs.html#class-filehandle
+==================================================
+ERROR_ID: NODE_022
+TECHNOLOGY: Node.js
+CATEGORY: Network Error
+ERROR_NAME: ECONNREFUSED
+ERROR_MESSAGE:
+Error: connect ECONNREFUSED 127.0.0.1:5432
+Error: connect ECONNREFUSED ::1:27017
+DESCRIPTION:
+Node.js reached the target machine, but nothing accepted the connection on that host and port.
+POSSIBLE_CAUSES:
+1. The target service (database, Redis, API) is not running.
+2. Wrong host or port in configuration.
+3. Node.js 17+ may resolve "localhost" to the IPv6 address ::1, while the service listens only on IPv4 127.0.0.1.
+4. Inside Docker, "localhost" points to the container itself, not the host or another container.
+DIAGNOSTIC_STEPS:
+1. Check whether the service is listening:
+   Windows: netstat -ano | findstr :5432
+   Linux: ss -ltnp | grep 5432
+2. Test the port: Windows PowerShell: Test-NetConnection localhost -Port 5432 ; Linux: nc -zv 127.0.0.1 5432
+3. Compare the IP in the error (::1 vs 127.0.0.1) with the address the service listens on.
+SOLUTIONS:
+1. Start the service (for example: Linux sudo systemctl start postgresql; Windows: start the service from Services or with Start-Service).
+2. Use 127.0.0.1 instead of localhost if the IPv6 mismatch is the cause.
+3. In Docker Compose, use the service name as host (for example mongodb://mongo:27017).
+4. Add retry with backoff for services that start slowly.
+INCORRECT_CODE:
+[CODE: javascript]
+mongoose.connect('mongodb://localhost:27017/app'); // may resolve to ::1
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+mongoose.connect(process.env.MONGO_URI ?? 'mongodb://127.0.0.1:27017/app');
+[/CODE]
+PREVENTION:
+Keep hosts in environment variables, document required services, and use health checks in Docker Compose.
+KEYWORDS:
+ECONNREFUSED, connection refused, connect ECONNREFUSED 127.0.0.1, ::1, IPv6 localhost, service not running, docker localhost, database connection refused
+APPLICABLE_VERSIONS:
+All Node.js versions. The localhost IPv6 resolution change applies to Node.js 17+.
+SOURCE:
+https://nodejs.org/api/errors.html#common-system-errors
+https://nodejs.org/api/dns.html#dnssetdefaultresultorderorder
+==================================================
+ERROR_ID: NODE_023
+TECHNOLOGY: Node.js
+CATEGORY: Runtime Error / Data Parsing
+ERROR_NAME: SyntaxError in JSON.parse
+ERROR_MESSAGE:
+SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON
+(Older Node.js: SyntaxError: Unexpected token < in JSON at position 0)
+SyntaxError: Unexpected end of JSON input
+DESCRIPTION:
+JSON.parse() (or response.json()) received text that is not valid JSON. A leading "<" usually means an HTML page (error page, 404 page, login page) was returned instead of JSON.
+POSSIBLE_CAUSES:
+1. The API URL is wrong and returns an HTML 404 page.
+2. The server returned an error page (500) or redirect.
+3. Empty response body (Unexpected end of JSON input).
+4. Malformed JSON file (trailing commas, single quotes, comments).
+DIAGNOSTIC_STEPS:
+1. Log the raw text and status before parsing: const text = await res.text(); console.log(res.status, text.slice(0, 200));
+2. Check the Content-Type response header.
+3. Validate JSON files with a linter or node -e "JSON.parse(require('fs').readFileSync('file.json','utf8'))".
+SOLUTIONS:
+1. Fix the URL or endpoint.
+2. Check res.ok and content type before calling res.json().
+3. Wrap JSON.parse in try/catch for untrusted input.
+INCORRECT_CODE:
+[CODE: javascript]
+const data = await (await fetch(url)).json();
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const res = await fetch(url);
+if (!res.ok) throw new Error(`HTTP ${res.status}`);
+const type = res.headers.get('content-type') || '';
+if (!type.includes('application/json')) throw new Error(`Expected JSON, got ${type}`);
+const data = await res.json();
+[/CODE]
+PREVENTION:
+Always check HTTP status and content type, and never assume external input is valid JSON.
+KEYWORDS:
+Unexpected token, is not valid JSON, Unexpected end of JSON input, JSON.parse error, response.json, HTML instead of JSON, DOCTYPE, position 0
+APPLICABLE_VERSIONS:
+All Node.js versions; message text changed in newer V8 versions (Node.js 19+/20).
+SOURCE:
+https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/JSON_bad_parse
+https://developer.mozilla.org/en-US/docs/Web/API/Response/json
+==================================================
+ERROR_ID: NODE_024
+TECHNOLOGY: Node.js / npm
+CATEGORY: npm Dependency Error / Native Modules
+ERROR_NAME: node-gyp build failure (gyp ERR!)
+ERROR_MESSAGE:
+gyp ERR! find Python
+gyp ERR! find VS could not find a version of Visual Studio 2017 or newer to use
+gyp ERR! stack Error: not found: make
+npm ERR! command failed ... node-gyp rebuild
+DESCRIPTION:
+A package with native C/C++ code (for example bcrypt, sqlite3, canvas) had to be compiled during installation, but the required build tools are missing or incompatible with the Node.js version.
+POSSIBLE_CAUSES:
+1. No prebuilt binary exists for your Node.js version, OS or CPU architecture, so npm compiles from source.
+2. Python, a C++ compiler or make is not installed.
+3. Very new Node.js version not yet supported by the package.
+DIAGNOSTIC_STEPS:
+1. Read the first gyp ERR! lines to see which tool is missing.
+2. Check node -v and the package's supported Node.js versions.
+3. Check if a newer package version provides prebuilt binaries.
+SOLUTIONS:
+1. Install build tools:
+   Windows: install "Desktop development with C++" from Visual Studio Build Tools and a current Python 3.
+   Linux (Debian/Ubuntu): sudo apt install python3 make g++
+   macOS: xcode-select --install
+2. Upgrade the package to a version with prebuilt binaries for your Node.js version.
+3. Use a pure JavaScript alternative (for example bcryptjs instead of bcrypt) when performance allows.
+4. Use an LTS Node.js version supported by the package.
+INCORRECT_CODE:
+Not Applicable
+CORRECT_CODE:
+[CODE: bash]
+# Linux example
+sudo apt install -y python3 make g++
+npm rebuild bcrypt
+[/CODE]
+PREVENTION:
+Prefer Node.js LTS versions, keep native packages updated and document build prerequisites in the README.
+KEYWORDS:
+node-gyp, gyp ERR, find Python, find VS, Visual Studio Build Tools, native module, bcrypt install error, node-gyp rebuild, make not found, prebuilt binary
+APPLICABLE_VERSIONS:
+Depends on Node.js version, package version, OS and CPU architecture.
+SOURCE:
+https://github.com/nodejs/node-gyp#installation
+https://docs.npmjs.com/cli/v10/commands/npm-rebuild
+==================================================
+ERROR_ID: NODE_025
+TECHNOLOGY: Node.js
+CATEGORY: Runtime Error / API Usage
+ERROR_NAME: ERR_INVALID_ARG_TYPE
+ERROR_MESSAGE:
+TypeError [ERR_INVALID_ARG_TYPE]: The "path" argument must be of type string. Received undefined
+DESCRIPTION:
+A Node.js core API received an argument of the wrong type. The message names the argument and the value that was received.
+POSSIBLE_CAUSES:
+1. An environment variable or config value used as a path or string is undefined.
+2. Passing a number or object where a string or Buffer is required (for example res.end(123) or fs.writeFile(file, { a: 1 })).
+3. Wrong argument order in a function call.
+DIAGNOSTIC_STEPS:
+1. Read which argument is named ("path", "data", "chunk") and what was received.
+2. Follow the stack trace to your own code, not only the internal node: frames.
+3. Log the values passed into the core API.
+SOLUTIONS:
+1. Ensure required values are defined (validate env vars at startup).
+2. Convert data to the required type: JSON.stringify(obj) or String(num).
+3. Check argument order against the official API signature.
+INCORRECT_CODE:
+[CODE: javascript]
+const fs = require('node:fs');
+fs.writeFileSync('out.json', { ok: true }); // object instead of string or Buffer
+fs.readFileSync(process.env.CONFIG_PATH); // undefined if variable not set
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+fs.writeFileSync('out.json', JSON.stringify({ ok: true }, null, 2));
+const configPath = process.env.CONFIG_PATH;
+if (!configPath) throw new Error('CONFIG_PATH is not set');
+const config = fs.readFileSync(configPath, 'utf8');
+[/CODE]
+PREVENTION:
+Validate configuration early, use TypeScript to catch type mismatches and read core API signatures in the documentation.
+KEYWORDS:
+ERR_INVALID_ARG_TYPE, argument must be of type string, Received undefined, path argument, data argument, chunk argument, Buffer, type error core API
+APPLICABLE_VERSIONS:
+Node.js 10+ (error codes). Messages are similar across current versions.
+SOURCE:
+https://nodejs.org/api/errors.html#err_invalid_arg_type
+https://nodejs.org/api/fs.html#fswritefilesyncfile-data-options
+==================================================

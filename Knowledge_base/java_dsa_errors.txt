@@ -1,0 +1,1234 @@
+==================================================
+ERROR_ID: JAVA_001
+TECHNOLOGY: Java (DSA)
+CATEGORY: Runtime Exception
+ERROR_NAME: NullPointerException
+ERROR_MESSAGE:
+Exception in thread "main" java.lang.NullPointerException: Cannot invoke "String.length()" because "s" is null
+Exception in thread "main" java.lang.NullPointerException: Cannot read field "next" because "node" is null
+DESCRIPTION:
+The program used a null reference as if it pointed to an object: calling a method, reading a field, indexing a null array or unboxing a null Integer. In DSA code this usually happens with linked lists, trees and maps.
+POSSIBLE_CAUSES:
+1. Traversing a linked list or tree without checking node != null (node.next.val when node.next is null).
+2. Unboxing a missing HashMap value: int c = map.get(key) when the key is absent.
+3. Object arrays created but elements never initialized (new Node[n] contains nulls).
+4. Input edge case: empty list or empty tree (head == null, root == null).
+DIAGNOSTIC_STEPS:
+1. Read the helpful NPE message (Java 14+); it names the null variable.
+2. Check the line number in the stack trace.
+3. Test with empty input and single-element input.
+SOLUTIONS:
+1. Add null checks before dereferencing, especially in loop conditions.
+2. Use map.getOrDefault(key, 0) instead of unboxing get().
+3. Initialize array elements before use.
+4. Handle empty input at the start of the method.
+INCORRECT_CODE:
+[CODE: java]
+ListNode cur = head;
+while (cur.next != null) {      // NPE when head == null
+    cur = cur.next;
+}
+int count = freq.get(ch);       // NPE when ch is not in the map
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+if (head == null) return null;
+ListNode cur = head;
+while (cur.next != null) {
+    cur = cur.next;
+}
+int count = freq.getOrDefault(ch, 0);
+[/CODE]
+PREVENTION:
+Always test null/empty inputs, check pointers before dereferencing them, and avoid unboxing nullable wrapper values.
+KEYWORDS:
+NullPointerException, NPE, Cannot invoke because is null, null node, linked list null, tree null root, map.get null unboxing, getOrDefault, helpful NullPointerException
+APPLICABLE_VERSIONS:
+All Java versions. Helpful NPE messages are enabled by default in Java 15+ (introduced in Java 14).
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/NullPointerException.html
+https://openjdk.org/jeps/358
+==================================================
+ERROR_ID: JAVA_002
+TECHNOLOGY: Java (DSA)
+CATEGORY: Runtime Exception / Array Bounds
+ERROR_NAME: ArrayIndexOutOfBoundsException
+ERROR_MESSAGE:
+Exception in thread "main" java.lang.ArrayIndexOutOfBoundsException: Index 5 out of bounds for length 5
+DESCRIPTION:
+An array was accessed with an index less than 0 or greater than or equal to its length. Valid indexes are 0 to length - 1.
+POSSIBLE_CAUSES:
+1. Loop condition i <= n instead of i < n.
+2. Accessing arr[i + 1] or arr[i - 1] at the boundaries.
+3. DP array sized n instead of n + 1 when dp[n] is needed.
+4. Grid traversal without checking row and column bounds.
+5. Empty array input (length 0) with arr[0] access.
+DIAGNOSTIC_STEPS:
+1. Read the index and length in the message.
+2. Check loop boundaries and neighbor accesses (i - 1, i + 1).
+3. Test with n = 0 and n = 1.
+SOLUTIONS:
+1. Use i < arr.length in loops.
+2. Adjust loop ranges when accessing neighbors (for example i from 1 to n - 1).
+3. Allocate dp arrays with size n + 1 when indexes go up to n.
+4. Check bounds before grid access: r >= 0 && r < rows && c >= 0 && c < cols.
+INCORRECT_CODE:
+[CODE: java]
+int[] dp = new int[n];
+dp[n] = 0;                          // index n out of bounds
+for (int i = 0; i <= arr.length; i++) sum += arr[i];
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+int[] dp = new int[n + 1];
+dp[n] = 0;
+for (int i = 0; i < arr.length; i++) sum += arr[i];
+[/CODE]
+PREVENTION:
+Decide on inclusive or exclusive bounds before writing loops, and test boundary cases (0, 1, n - 1, n).
+KEYWORDS:
+ArrayIndexOutOfBoundsException, Index out of bounds for length, off by one, array bounds, dp size n+1, grid bounds check, i <= n
+APPLICABLE_VERSIONS:
+All Java versions. The "Index X out of bounds for length Y" message format is used in Java 11+.
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ArrayIndexOutOfBoundsException.html
+https://docs.oracle.com/javase/specs/jls/se21/html/jls-10.html#jls-10.4
+==================================================
+ERROR_ID: JAVA_003
+TECHNOLOGY: Java (DSA)
+CATEGORY: Runtime Exception / String Bounds
+ERROR_NAME: StringIndexOutOfBoundsException
+ERROR_MESSAGE:
+java.lang.StringIndexOutOfBoundsException: Index 5 out of bounds for length 5
+java.lang.StringIndexOutOfBoundsException: begin 2, end 10, length 5
+(Older versions: String index out of range: 5)
+DESCRIPTION:
+A String method (charAt, substring, deleteCharAt) received an index outside the valid range. For substring(begin, end), begin must be at least 0, end at most length(), and begin at most end.
+POSSIBLE_CAUSES:
+1. charAt(s.length()) or charAt(i + 1) at the last position.
+2. substring end index larger than length (substring end is exclusive).
+3. Empty string input.
+4. Palindrome expansion loops that move pointers beyond the string.
+DIAGNOSTIC_STEPS:
+1. Read begin, end and length in the message.
+2. Check loops comparing s.charAt(i) and s.charAt(i + 1).
+3. Test with "" and single-character strings.
+SOLUTIONS:
+1. Check bounds before charAt.
+2. Remember substring(begin, end) excludes end; use end <= s.length().
+3. Convert to char[] when doing many index operations.
+INCORRECT_CODE:
+[CODE: java]
+for (int i = 0; i < s.length(); i++) {
+    if (s.charAt(i) == s.charAt(i + 1)) count++;   // fails at last index
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+for (int i = 0; i + 1 < s.length(); i++) {
+    if (s.charAt(i) == s.charAt(i + 1)) count++;
+}
+// palindrome expansion with bounds checks
+while (l >= 0 && r < s.length() && s.charAt(l) == s.charAt(r)) { l--; r++; }
+String pal = s.substring(l + 1, r);
+[/CODE]
+PREVENTION:
+Put bounds checks first in loop conditions (short-circuit evaluation) and test empty and one-character strings.
+KEYWORDS:
+StringIndexOutOfBoundsException, String index out of range, charAt out of bounds, substring begin end length, palindrome expansion, empty string
+APPLICABLE_VERSIONS:
+All Java versions; message format differs between versions.
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/StringIndexOutOfBoundsException.html
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html#substring(int,int)
+==================================================
+ERROR_ID: JAVA_004
+TECHNOLOGY: Java (DSA)
+CATEGORY: Runtime Error / Recursion
+ERROR_NAME: StackOverflowError
+ERROR_MESSAGE:
+Exception in thread "main" java.lang.StackOverflowError
+	at Solution.dfs(Solution.java:12)
+	at Solution.dfs(Solution.java:12)
+	...
+DESCRIPTION:
+The call stack ran out of space because recursion went too deep. Either the recursion never terminates (missing or unreachable base case) or the input requires more depth than the default thread stack allows.
+POSSIBLE_CAUSES:
+1. Missing base case or a base case that is never reached (for example n == 0 when n can become negative).
+2. Recursive call does not reduce the problem (fib(n) calling fib(n)).
+3. DFS on a graph without a visited set, causing cycles.
+4. Legitimate deep recursion (for example DFS on a linked-list-shaped tree with 100,000 nodes).
+DIAGNOSTIC_STEPS:
+1. Check the repeating frames in the stack trace.
+2. Print parameters at the start of the recursive function for small inputs.
+3. Check whether each call moves toward the base case.
+SOLUTIONS:
+1. Add a correct base case that covers all terminating inputs (n <= 0, node == null, out of bounds).
+2. Mark nodes visited before recursing in graph DFS.
+3. Convert deep recursion to iteration with an explicit stack (ArrayDeque).
+4. For local experiments only, a larger stack can be given to a new Thread(null, runnable, "main", 1 << 26); many online judges do not allow changing stack size.
+INCORRECT_CODE:
+[CODE: java]
+int sum(int n) {
+    if (n == 0) return 0;
+    return n + sum(n - 2);   // skips 0 for odd n -> infinite recursion
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+int sum(int n) {
+    if (n <= 0) return 0;
+    return n + sum(n - 2);
+}
+// iterative DFS avoids deep recursion
+Deque<Integer> stack = new ArrayDeque<>();
+stack.push(start); visited[start] = true;
+while (!stack.isEmpty()) {
+    int u = stack.pop();
+    for (int v : graph.get(u)) if (!visited[v]) { visited[v] = true; stack.push(v); }
+}
+[/CODE]
+PREVENTION:
+Write the base case first, ensure every recursive call reduces the input and estimate maximum recursion depth from constraints (depth above about 10^4 to 10^5 is risky in Java).
+KEYWORDS:
+StackOverflowError, infinite recursion, base case missing, deep recursion, recursion depth, iterative DFS, explicit stack, visited set, thread stack size, Xss
+APPLICABLE_VERSIONS:
+All Java versions; default stack size depends on the JVM and platform.
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/StackOverflowError.html
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayDeque.html
+==================================================
+ERROR_ID: JAVA_005
+TECHNOLOGY: Java (DSA)
+CATEGORY: Logical Error / Integer Overflow
+ERROR_NAME: Integer overflow
+ERROR_MESSAGE:
+No exception. Symptoms: negative results for sums or products that should be positive, Wrong Answer on large test cases.
+DESCRIPTION:
+Java int is 32-bit (range -2,147,483,648 to 2,147,483,647). Arithmetic that exceeds the range wraps around silently. The multiplication or addition is performed in int before assignment, so assigning to long afterward does not help.
+POSSIBLE_CAUSES:
+1. Summing many large values in an int.
+2. Multiplying two ints (a * b) before storing in a long.
+3. Computing mid = (low + high) / 2 with large indexes.
+4. Modular arithmetic without taking modulo after each step.
+DIAGNOSTIC_STEPS:
+1. Estimate the maximum possible value from constraints (for example n = 10^5 values up to 10^9 gives sums up to 10^14).
+2. Check for negative values where impossible.
+3. Use Math.addExact or Math.multiplyExact temporarily; they throw ArithmeticException on overflow.
+SOLUTIONS:
+1. Use long for sums and products that may exceed 2^31 - 1.
+2. Cast before multiplying: (long) a * b.
+3. Use mid = low + (high - low) / 2.
+4. Apply % MOD after every addition and multiplication: (a * b) % MOD with a, b as long.
+5. Use BigInteger only when values exceed long.
+INCORRECT_CODE:
+[CODE: java]
+int sum = 0;
+for (int x : nums) sum += x;               // overflow for large inputs
+long area = width * height;                // int multiplication overflows first
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+long sum = 0;
+for (int x : nums) sum += x;
+long area = (long) width * height;
+final int MOD = 1_000_000_007;
+long result = 1;
+for (int x : nums) result = (result * x) % MOD;
+[/CODE]
+PREVENTION:
+Check value ranges from problem constraints before choosing types; default to long for sums, products and counts of pairs.
+KEYWORDS:
+integer overflow, int overflow negative result, long vs int, cast before multiply, Math.addExact, MOD 1e9+7, mid overflow, wrap around, Wrong Answer large input
+APPLICABLE_VERSIONS:
+All Java versions (Java integer arithmetic does not report overflow).
+SOURCE:
+https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.2.2
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Math.html#multiplyExact(long,long)
+==================================================
+ERROR_ID: JAVA_006
+TECHNOLOGY: Java (DSA)
+CATEGORY: Logical Error / String Comparison
+ERROR_NAME: Comparing strings with == instead of equals()
+ERROR_MESSAGE:
+No exception. Symptom: string comparisons return false for equal text, especially for strings built at runtime (substring, StringBuilder, input).
+DESCRIPTION:
+== compares object references, not characters. Two different String objects with the same content are not == even though equals() returns true. String literals may appear to work because of string interning, which hides the bug.
+POSSIBLE_CAUSES:
+1. Using == or != with String values from input, substring or StringBuilder.toString().
+2. Comparing characters as strings instead of chars.
+DIAGNOSTIC_STEPS:
+1. Search for == or != between String variables.
+2. Print both strings and compare results of == and equals().
+SOLUTIONS:
+1. Use a.equals(b) or Objects.equals(a, b) when a may be null.
+2. Use equalsIgnoreCase for case-insensitive comparisons.
+3. Use compareTo for ordering.
+4. For single characters, compare char values with == (char is a primitive).
+INCORRECT_CODE:
+[CODE: java]
+String word = s.substring(0, 3);
+if (word == "abc") count++;       // false even when word is "abc"
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+String word = s.substring(0, 3);
+if (word.equals("abc")) count++;
+if ("abc".equals(maybeNull)) count++;   // null-safe
+if (s.charAt(0) == 'a') count++;        // char comparison is fine
+[/CODE]
+PREVENTION:
+Never use == for objects (String, Integer, custom classes) unless reference identity is intended.
+KEYWORDS:
+string comparison ==, equals vs ==, String equals, reference equality, string interning, equalsIgnoreCase, compareTo, Objects.equals
+APPLICABLE_VERSIONS:
+All Java versions.
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html#equals(java.lang.Object)
+https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.21.3
+==================================================
+ERROR_ID: JAVA_007
+TECHNOLOGY: Java (DSA)
+CATEGORY: Algorithm Mistake / Binary Search
+ERROR_NAME: Incorrect binary search implementation
+ERROR_MESSAGE:
+No exception. Symptoms: infinite loop (Time Limit Exceeded), missing the target, wrong boundary (first/last occurrence), or ArrayIndexOutOfBoundsException.
+DESCRIPTION:
+Binary search requires consistent interval rules. Mixing inclusive and exclusive bounds, updating low = mid in a loop that never shrinks, or using the wrong loop condition breaks correctness.
+POSSIBLE_CAUSES:
+1. while (low < high) with high = mid - 1, or while (low <= high) with high = mid (mixed conventions).
+2. low = mid when mid rounds down, causing an infinite loop with two elements.
+3. Input not sorted (binary search requires sorted or monotonic data).
+4. mid overflow with (low + high) / 2 on large ranges.
+DIAGNOSTIC_STEPS:
+1. Trace the loop on arrays of size 1 and 2, and on targets smaller than all and larger than all elements.
+2. Check that the interval shrinks in every iteration.
+SOLUTIONS:
+1. Exact match: closed interval [low, high], loop while low <= high, update low = mid + 1 or high = mid - 1.
+2. Lower bound (first index with arr[i] >= target): half-open [low, high) with high = n, loop while low < high, high = mid or low = mid + 1.
+3. Use mid = low + (high - low) / 2.
+4. Consider Arrays.binarySearch, which returns -(insertionPoint) - 1 when not found.
+INCORRECT_CODE:
+[CODE: java]
+int low = 0, high = n - 1;
+while (low < high) {
+    int mid = (low + high) / 2;
+    if (arr[mid] < target) low = mid;   // may loop forever
+    else high = mid;
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+// first index i such that arr[i] >= target; returns n if none
+int lowerBound(int[] arr, int target) {
+    int low = 0, high = arr.length;          // half-open [low, high)
+    while (low < high) {
+        int mid = low + (high - low) / 2;
+        if (arr[mid] < target) low = mid + 1;
+        else high = mid;
+    }
+    return low;
+}
+[/CODE]
+PREVENTION:
+Choose one template per problem type (exact match, lower bound, upper bound, binary search on answer) and test small and edge inputs. Time O(log n), space O(1).
+KEYWORDS:
+binary search infinite loop, lower bound, upper bound, low <= high, mid overflow, Arrays.binarySearch, first occurrence, binary search on answer, monotonic predicate
+APPLICABLE_VERSIONS:
+All Java versions (algorithmic issue).
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Arrays.html#binarySearch(int%5B%5D,int)
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collections.html#binarySearch(java.util.List,T)
+==================================================
+ERROR_ID: JAVA_008
+TECHNOLOGY: Java (DSA)
+CATEGORY: Algorithm Mistake / Sliding Window
+ERROR_NAME: Sliding window mistakes
+ERROR_MESSAGE:
+No exception. Symptoms: Wrong Answer on window size or count, negative window lengths, or O(n^2) TLE from recomputing windows.
+DESCRIPTION:
+A sliding window keeps a range [left, right] and updates state incrementally. Common bugs are shrinking with if instead of while, updating the answer at the wrong time, forgetting to remove the left element from the state, or using sliding window when the condition is not monotonic (for example with negative numbers in sum problems).
+POSSIBLE_CAUSES:
+1. if instead of while when shrinking the window.
+2. Not decrementing counts when moving left.
+3. Recording the answer before the window becomes valid.
+4. Applying a "sum <= k" window to arrays with negative numbers, where expanding does not always increase the sum.
+DIAGNOSTIC_STEPS:
+1. Print left, right and window state for a small input.
+2. Check that each element is added once and removed once (amortized O(n)).
+3. Check whether all numbers are non-negative when using a sum-based window.
+SOLUTIONS:
+1. Expand right in a for loop, then shrink left in a while loop until the window is valid.
+2. Update the answer after the window is valid.
+3. For arrays with negative numbers, use prefix sums with a HashMap instead.
+INCORRECT_CODE:
+[CODE: java]
+// longest substring without repeating characters
+for (int r = 0; r < s.length(); r++) {
+    char c = s.charAt(r);
+    if (count[c] > 0) left++;        // should shrink until valid; counts not updated
+    count[c]++;
+    best = Math.max(best, r - left + 1);
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+int[] count = new int[128];
+int left = 0, best = 0;
+for (int r = 0; r < s.length(); r++) {
+    char c = s.charAt(r);
+    count[c]++;
+    while (count[c] > 1) {
+        count[s.charAt(left)]--;
+        left++;
+    }
+    best = Math.max(best, r - left + 1);
+}
+// Time O(n), space O(alphabet size)
+[/CODE]
+PREVENTION:
+Write down the window validity condition and invariant before coding, and confirm the problem has a monotonic property.
+KEYWORDS:
+sliding window, variable size window, while shrink, left pointer, window invariant, longest substring without repeating characters, negative numbers sliding window, prefix sum alternative
+APPLICABLE_VERSIONS:
+All Java versions (algorithmic issue).
+SOURCE:
+Conceptual algorithm guidance (original explanation). Java API reference for related collections:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html
+==================================================
+ERROR_ID: JAVA_009
+TECHNOLOGY: Java (DSA)
+CATEGORY: Algorithm Mistake / Two Pointers
+ERROR_NAME: Two-pointer mistakes
+ERROR_MESSAGE:
+No exception. Symptoms: missed pairs, duplicate triplets in results, infinite loops, or Wrong Answer on unsorted input.
+DESCRIPTION:
+The opposite-ends two-pointer technique relies on sorted data so that moving a pointer has a predictable effect on the sum. Errors come from using it on unsorted input, moving the wrong pointer, not moving any pointer, or not skipping duplicates.
+POSSIBLE_CAUSES:
+1. Array not sorted before using left/right pointers for pair sums.
+2. Loop condition left <= right allows using the same element twice.
+3. No pointer movement after finding a match, causing an infinite loop.
+4. Duplicates not skipped in 3Sum-style problems.
+5. Sorting destroys original indexes when the problem asks for indexes (use a HashMap instead).
+DIAGNOSTIC_STEPS:
+1. Check whether the input is sorted or must be sorted.
+2. Trace pointer movement on inputs with duplicates.
+3. Check whether the problem needs original indexes.
+SOLUTIONS:
+1. Sort first (O(n log n)) when indexes are not required.
+2. Use while (left < right).
+3. Move both pointers after a match and skip equal values.
+INCORRECT_CODE:
+[CODE: java]
+while (left < right) {
+    int sum = nums[left] + nums[right];
+    if (sum == target) result.add(List.of(nums[left], nums[right]));  // no movement: infinite loop
+    else if (sum < target) left++;
+    else right--;
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+Arrays.sort(nums);
+int left = 0, right = nums.length - 1;
+while (left < right) {
+    int sum = nums[left] + nums[right];
+    if (sum == target) {
+        result.add(List.of(nums[left], nums[right]));
+        left++; right--;
+        while (left < right && nums[left] == nums[left - 1]) left++;
+        while (left < right && nums[right] == nums[right + 1]) right--;
+    } else if (sum < target) left++;
+    else right--;
+}
+// Time O(n log n) for sorting + O(n) scan, space O(1) extra (excluding output)
+[/CODE]
+PREVENTION:
+State why each pointer move is safe (the invariant), and test with duplicates, negative numbers and no-solution inputs.
+KEYWORDS:
+two pointers, sorted array pair sum, 3Sum duplicates, left < right, pointer movement, infinite loop two pointers, skip duplicates, opposite ends
+APPLICABLE_VERSIONS:
+All Java versions (algorithmic issue).
+SOURCE:
+Conceptual algorithm guidance (original explanation). Java API reference:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Arrays.html#sort(int%5B%5D)
+==================================================
+ERROR_ID: JAVA_010
+TECHNOLOGY: Java (DSA)
+CATEGORY: Algorithm Mistake / Recursion Base Case
+ERROR_NAME: Recursion base-case errors (wrong results)
+ERROR_MESSAGE:
+No exception. Symptoms: results off by one, counts doubled or zero, missing empty subset, wrong answers for n = 0 or n = 1.
+DESCRIPTION:
+A recursion can terminate but still return wrong values if the base case returns the wrong value, is checked too late, or does not match the problem definition (for example the number of ways to make sum 0 is 1, not 0).
+POSSIBLE_CAUSES:
+1. Base case returns 0 where the empty solution counts as 1 (counting problems).
+2. Base case checked after recursive calls or after array access.
+3. Missing base case for n = 1 in recurrences that use n - 2.
+4. Leaf node condition in trees handled incorrectly (treating a node with one child as a leaf).
+DIAGNOSTIC_STEPS:
+1. Compute answers manually for the smallest inputs (0, 1, 2) and compare.
+2. Print return values of base cases.
+SOLUTIONS:
+1. Define the function meaning precisely and derive base values from it.
+2. Check base cases at the top of the function.
+3. For trees, define leaf as node.left == null && node.right == null.
+INCORRECT_CODE:
+[CODE: java]
+// number of ways to climb n stairs taking 1 or 2 steps
+int ways(int n) {
+    if (n == 1) return 1;
+    return ways(n - 1) + ways(n - 2);   // ways(0) -> ways(-1): never terminates correctly
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+int ways(int n) {
+    if (n < 0) return 0;
+    if (n == 0) return 1;   // one way: take no more steps
+    return ways(n - 1) + ways(n - 2);
+}
+// minimum depth of a binary tree: leaf check
+int minDepth(TreeNode node) {
+    if (node == null) return 0;
+    if (node.left == null) return 1 + minDepth(node.right);
+    if (node.right == null) return 1 + minDepth(node.left);
+    return 1 + Math.min(minDepth(node.left), minDepth(node.right));
+}
+[/CODE]
+PREVENTION:
+Write the base cases from the definition, verify them with tiny inputs, then add memoization if overlapping subproblems exist (plain recursion above is exponential, O(2^n)).
+KEYWORDS:
+recursion base case wrong, base case returns 0 vs 1, counting ways base case, leaf node definition, minDepth, recursion off by one, climbing stairs
+APPLICABLE_VERSIONS:
+All Java versions (algorithmic issue).
+SOURCE:
+Conceptual algorithm guidance (original explanation); no single official documentation source applies.
+==================================================
+ERROR_ID: JAVA_011
+TECHNOLOGY: Java (DSA)
+CATEGORY: Algorithm Mistake / Dynamic Programming
+ERROR_NAME: Dynamic programming initialization mistakes
+ERROR_MESSAGE:
+No exception in most cases. Symptoms: Wrong Answer, all zeros, negative values from overflow when using Integer.MAX_VALUE + 1, or ArrayIndexOutOfBoundsException.
+DESCRIPTION:
+DP tables must start with values that represent the correct base states and "impossible" states. Java initializes int arrays to 0, which often means "possible with cost 0" and corrupts min-cost problems.
+POSSIBLE_CAUSES:
+1. Using default 0 for "impossible" in minimization problems.
+2. Using Integer.MAX_VALUE as infinity, then adding 1 (overflows to a negative number).
+3. Forgetting base cases such as dp[0] = 0 or dp[0] = 1.
+4. Iteration order computes a state before the states it depends on.
+5. Memo array initialized to 0 when 0 is a valid answer, so memoization never hits.
+DIAGNOSTIC_STEPS:
+1. Print the DP table for a small input and verify by hand.
+2. Check the value used for infinity and every addition to it.
+3. Check the loop order against the recurrence dependencies.
+SOLUTIONS:
+1. Fill with a safe infinity (for example Integer.MAX_VALUE / 2 or amount + 1) using Arrays.fill.
+2. Set base states explicitly.
+3. Use -1 (or a Integer wrapper null) for "not computed" in memoization.
+INCORRECT_CODE:
+[CODE: java]
+// coin change: minimum coins for amount
+int[] dp = new int[amount + 1];        // all 0: looks like every amount needs 0 coins
+for (int a = 1; a <= amount; a++)
+    for (int c : coins)
+        if (c <= a) dp[a] = Math.min(dp[a], dp[a - c] + 1);
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+int[] dp = new int[amount + 1];
+Arrays.fill(dp, amount + 1);           // safe "infinity"
+dp[0] = 0;
+for (int a = 1; a <= amount; a++)
+    for (int c : coins)
+        if (c <= a) dp[a] = Math.min(dp[a], dp[a - c] + 1);
+return dp[amount] > amount ? -1 : dp[amount];
+// Time O(amount * coins), space O(amount)
+[/CODE]
+PREVENTION:
+Define state, transition, base case, answer location and iteration order before coding; choose sentinel values that cannot overflow.
+KEYWORDS:
+dynamic programming initialization, dp base case, Integer.MAX_VALUE overflow, Arrays.fill infinity, memoization -1, coin change, DP wrong answer, iteration order
+APPLICABLE_VERSIONS:
+All Java versions (algorithmic issue).
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Arrays.html#fill(int%5B%5D,int)
+https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.12.5
+==================================================
+ERROR_ID: JAVA_012
+TECHNOLOGY: Java (DSA)
+CATEGORY: Algorithm Mistake / BFS
+ERROR_NAME: BFS mistakes (visited marking, level tracking)
+ERROR_MESSAGE:
+No exception in most cases. Symptoms: Time Limit Exceeded or Memory Limit Exceeded from duplicates in the queue, wrong shortest distances, or wrong level counts.
+DESCRIPTION:
+BFS finds shortest paths in unweighted graphs when each node is enqueued once. Marking nodes visited when they are dequeued (instead of when enqueued) allows the same node to be added many times.
+POSSIBLE_CAUSES:
+1. Marking visited after poll() instead of before offer().
+2. Not marking the start node visited.
+3. Counting levels per node instead of processing the queue level by level (size snapshot).
+4. Using BFS for weighted graphs (use Dijkstra instead).
+DIAGNOSTIC_STEPS:
+1. Print queue size during execution; it should never exceed the number of nodes.
+2. Check where visited is set.
+SOLUTIONS:
+1. Mark visited when enqueuing.
+2. Use int size = queue.size() at the start of each level.
+3. Use ArrayDeque as the queue (faster than LinkedList).
+INCORRECT_CODE:
+[CODE: java]
+queue.offer(start);
+while (!queue.isEmpty()) {
+    int u = queue.poll();
+    visited[u] = true;                 // too late: duplicates already queued
+    for (int v : adj.get(u)) if (!visited[v]) queue.offer(v);
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+Deque<Integer> queue = new ArrayDeque<>();
+boolean[] visited = new boolean[n];
+queue.offer(start); visited[start] = true;
+int level = 0;
+while (!queue.isEmpty()) {
+    int size = queue.size();
+    for (int i = 0; i < size; i++) {
+        int u = queue.poll();
+        if (u == target) return level;
+        for (int v : adj.get(u)) {
+            if (!visited[v]) { visited[v] = true; queue.offer(v); }
+        }
+    }
+    level++;
+}
+return -1;
+// Time O(V + E), space O(V)
+[/CODE]
+PREVENTION:
+Use a standard BFS template: mark on enqueue, process by level when distances matter.
+KEYWORDS:
+BFS visited, mark visited on enqueue, BFS TLE, BFS duplicates in queue, level order, shortest path unweighted, ArrayDeque queue, multi-source BFS
+APPLICABLE_VERSIONS:
+All Java versions (algorithmic issue).
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayDeque.html
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Queue.html
+==================================================
+ERROR_ID: JAVA_013
+TECHNOLOGY: Java (DSA)
+CATEGORY: Algorithm Mistake / DFS and Backtracking
+ERROR_NAME: DFS mistakes (grid bounds, visited state, backtracking undo)
+ERROR_MESSAGE:
+Possible exceptions: ArrayIndexOutOfBoundsException, StackOverflowError. Logical symptoms: islands counted multiple times, paths reusing cells, missing combinations.
+DESCRIPTION:
+DFS on grids and graphs requires bounds checks before access, marking visited to avoid cycles, and, in backtracking, undoing changes after exploring a branch.
+POSSIBLE_CAUSES:
+1. Accessing grid[r][c] before checking bounds.
+2. Not marking cells visited, causing infinite recursion between neighbors.
+3. In backtracking (word search, permutations), not restoring visited state or removing the last choice after recursion.
+4. Mutating the input grid when the original is needed later.
+DIAGNOSTIC_STEPS:
+1. Check the order of conditions in the base case.
+2. Print the path or visited state for a small grid.
+3. Check that every "choose" has a matching "unchoose".
+SOLUTIONS:
+1. Check bounds first, then visited or cell value.
+2. Mark visited before exploring neighbors.
+3. Undo the choice after the recursive call in backtracking.
+INCORRECT_CODE:
+[CODE: java]
+boolean dfs(char[][] b, String w, int r, int c, int i) {
+    if (b[r][c] != w.charAt(i)) return false;    // bounds not checked first
+    b[r][c] = '#';
+    return dfs(b, w, r + 1, c, i + 1) || dfs(b, w, r - 1, c, i + 1);  // never restores cell
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+boolean dfs(char[][] b, String w, int r, int c, int i) {
+    if (i == w.length()) return true;
+    if (r < 0 || r >= b.length || c < 0 || c >= b[0].length || b[r][c] != w.charAt(i)) return false;
+    char saved = b[r][c];
+    b[r][c] = '#';                                // choose
+    boolean found = dfs(b, w, r + 1, c, i + 1) || dfs(b, w, r - 1, c, i + 1)
+                 || dfs(b, w, r, c + 1, i + 1) || dfs(b, w, r, c - 1, i + 1);
+    b[r][c] = saved;                              // unchoose
+    return found;
+}
+// Word search: time O(rows * cols * 4^L), space O(L) recursion depth
+[/CODE]
+PREVENTION:
+Use a fixed DFS template: base cases (success, bounds, invalid), choose, explore, unchoose.
+KEYWORDS:
+DFS grid bounds, backtracking undo, visited restore, word search, number of islands, flood fill, choose explore unchoose, recursion grid
+APPLICABLE_VERSIONS:
+All Java versions (algorithmic issue).
+SOURCE:
+Conceptual algorithm guidance (original explanation). Related Java reference:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/StackOverflowError.html
+==================================================
+ERROR_ID: JAVA_014
+TECHNOLOGY: Java (DSA)
+CATEGORY: Collections Mistake / HashMap
+ERROR_NAME: HashMap counting and access mistakes
+ERROR_MESSAGE:
+java.lang.NullPointerException: Cannot invoke "java.lang.Integer.intValue()" because the return value of "java.util.Map.get(Object)" is null
+(Logical symptoms: frequency counts wrong, keys never found.)
+DESCRIPTION:
+HashMap.get returns null for missing keys. Unboxing that null into int throws NullPointerException. Other common mistakes include confusing containsKey with containsValue, using char vs Character vs String keys inconsistently, and modifying counts incorrectly.
+POSSIBLE_CAUSES:
+1. map.put(key, map.get(key) + 1) for a new key.
+2. Inserting with one key type and querying with another (Integer vs Long, char vs String).
+3. Not removing keys when counts drop to zero, so map.size() is wrong in window problems.
+DIAGNOSTIC_STEPS:
+1. Print the map after updates.
+2. Check key types in put and get calls.
+SOLUTIONS:
+1. Use map.merge(key, 1, Integer::sum) or map.getOrDefault(key, 0) + 1.
+2. Use consistent key types.
+3. Remove keys when their count reaches zero if size() matters.
+4. For lowercase letters only, an int[26] array is faster than a HashMap.
+INCORRECT_CODE:
+[CODE: java]
+Map<Character, Integer> freq = new HashMap<>();
+for (char c : s.toCharArray()) freq.put(c, freq.get(c) + 1);   // NPE for first occurrence
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+Map<Character, Integer> freq = new HashMap<>();
+for (char c : s.toCharArray()) freq.merge(c, 1, Integer::sum);
+// decrement and clean up
+freq.merge(ch, -1, Integer::sum);
+if (freq.get(ch) == 0) freq.remove(ch);
+// Expected O(1) per operation, O(k) space for k distinct keys
+[/CODE]
+PREVENTION:
+Use merge or getOrDefault for counting and keep key types consistent.
+KEYWORDS:
+HashMap get null, NullPointerException Integer intValue, getOrDefault, merge Integer::sum, frequency count, containsKey, remove zero count, int[26]
+APPLICABLE_VERSIONS:
+Java 8+ (merge, getOrDefault).
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Map.html#merge(K,V,java.util.function.BiFunction)
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Map.html#getOrDefault(java.lang.Object,V)
+==================================================
+ERROR_ID: JAVA_015
+TECHNOLOGY: Java (DSA)
+CATEGORY: Collections Mistake / HashSet and HashMap Keys
+ERROR_NAME: Custom objects or arrays as HashSet/HashMap keys
+ERROR_MESSAGE:
+No exception. Symptoms: set.contains returns false for an equal-looking object, duplicates appear in a HashSet, visited states not detected (TLE).
+DESCRIPTION:
+HashSet and HashMap use hashCode() and equals(). Arrays and classes without overridden equals/hashCode use identity, so two objects with the same content are different keys. Mutating an object after inserting it also breaks lookups.
+POSSIBLE_CAUSES:
+1. Using int[] as a key (arrays use identity equality).
+2. Custom class (for example Point) without equals and hashCode.
+3. Overriding equals but not hashCode.
+4. Modifying fields of an object while it is inside a HashSet.
+DIAGNOSTIC_STEPS:
+1. Check key types; arrays and custom classes are suspects.
+2. Test new Point(1, 2).equals(new Point(1, 2)).
+SOLUTIONS:
+1. Use a Java record (Java 16+), which generates equals and hashCode.
+2. Encode coordinates as a long or string key (for example (long) r * cols + c).
+3. Use List<Integer> instead of int[] for content-based keys.
+4. Do not mutate keys after insertion.
+INCORRECT_CODE:
+[CODE: java]
+Set<int[]> seen = new HashSet<>();
+seen.add(new int[]{1, 2});
+seen.contains(new int[]{1, 2});   // false
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+record Point(int r, int c) {}
+Set<Point> seen = new HashSet<>();
+seen.add(new Point(1, 2));
+seen.contains(new Point(1, 2));   // true
+// alternative encoding
+Set<Long> seen2 = new HashSet<>();
+seen2.add((long) r * cols + c);
+[/CODE]
+PREVENTION:
+Use immutable keys with proper equals/hashCode (records), or primitive encodings.
+KEYWORDS:
+HashSet contains false, equals hashCode, int array as key, record equals, custom object key, mutable key, visited set objects, Arrays.equals
+APPLICABLE_VERSIONS:
+All Java versions; records require Java 16+.
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html#hashCode()
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Record.html
+==================================================
+ERROR_ID: JAVA_016
+TECHNOLOGY: Java (DSA)
+CATEGORY: Logical Error / Comparator
+ERROR_NAME: Comparator overflow (a - b)
+ERROR_MESSAGE:
+Possible exception: java.lang.IllegalArgumentException: Comparison method violates its general contract!
+Logical symptom: incorrect sort order with large or negative values.
+DESCRIPTION:
+A comparator written as (a, b) -> a - b overflows when the difference exceeds the int range (for example a = Integer.MAX_VALUE, b = -1), returning the wrong sign. This produces wrong orders and can break sorting contracts.
+POSSIBLE_CAUSES:
+1. Subtraction-based comparators for int values.
+2. Comparing long values by casting the difference to int.
+3. Inconsistent comparators (not transitive).
+DIAGNOSTIC_STEPS:
+1. Search for comparators using subtraction.
+2. Test sorting with Integer.MIN_VALUE, Integer.MAX_VALUE and negative numbers.
+SOLUTIONS:
+1. Use Integer.compare(a, b) or Long.compare(a, b).
+2. Use Comparator.comparingInt(...) and thenComparing(...).
+INCORRECT_CODE:
+[CODE: java]
+Arrays.sort(intervals, (a, b) -> a[0] - b[0]);            // overflow risk
+PriorityQueue<long[]> pq = new PriorityQueue<>((x, y) -> (int) (x[0] - y[0]));
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+Arrays.sort(intervals, (a, b) -> Integer.compare(a[0], b[0]));
+PriorityQueue<long[]> pq = new PriorityQueue<>((x, y) -> Long.compare(x[0], y[0]));
+people.sort(Comparator.comparingInt(Person::age).thenComparing(Person::name));
+[/CODE]
+PREVENTION:
+Never implement comparators with subtraction; use Integer.compare, Long.compare or Comparator helper methods.
+KEYWORDS:
+comparator overflow, a - b comparator, Integer.compare, Long.compare, Comparison method violates its general contract, sort wrong order, Comparator.comparingInt
+APPLICABLE_VERSIONS:
+All Java versions; Comparator helper methods require Java 8+.
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Comparator.html
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Integer.html#compare(int,int)
+==================================================
+ERROR_ID: JAVA_017
+TECHNOLOGY: Java (DSA)
+CATEGORY: Logical Error / Off-by-One
+ERROR_NAME: Off-by-one errors
+ERROR_MESSAGE:
+Possible exceptions: ArrayIndexOutOfBoundsException, StringIndexOutOfBoundsException. Logical symptoms: result too large or too small by one, last element skipped, window length wrong.
+DESCRIPTION:
+Off-by-one errors come from inconsistent interval conventions: inclusive vs exclusive end, 0-based vs 1-based indexing and length calculations.
+POSSIBLE_CAUSES:
+1. Window length computed as right - left instead of right - left + 1 for inclusive bounds.
+2. Loop runs n - 1 times when it should run n times (or the reverse).
+3. Prefix sum indexing: sum of [l, r] computed as prefix[r] - prefix[l] with the wrong prefix definition.
+4. 1-based problem input used directly as 0-based array indexes.
+DIAGNOSTIC_STEPS:
+1. Test with the smallest inputs (n = 1, 2) and calculate by hand.
+2. Write interval conventions as comments and check each formula.
+SOLUTIONS:
+1. Inclusive [l, r] has length r - l + 1; half-open [l, r) has length r - l.
+2. Use prefix arrays of size n + 1 where prefix[i] is the sum of the first i elements; then sum(l..r) = prefix[r + 1] - prefix[l].
+3. Convert 1-based input to 0-based immediately (index - 1).
+INCORRECT_CODE:
+[CODE: java]
+int[] prefix = new int[n];
+for (int i = 1; i < n; i++) prefix[i] = prefix[i - 1] + a[i];   // a[0] never added
+int rangeSum = prefix[r] - prefix[l];                           // excludes a[l]
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+long[] prefix = new long[n + 1];
+for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + a[i];
+long rangeSum = prefix[r + 1] - prefix[l];   // sum of a[l..r] inclusive
+// Build O(n), each query O(1)
+[/CODE]
+PREVENTION:
+Pick one interval convention per function, document it, and test boundary values.
+KEYWORDS:
+off by one, fencepost error, inclusive exclusive bounds, r - l + 1, prefix sum n+1, 0-based 1-based indexing, loop boundary, last element skipped
+APPLICABLE_VERSIONS:
+All Java versions (algorithmic issue).
+SOURCE:
+Conceptual algorithm guidance (original explanation). Related Java reference:
+https://docs.oracle.com/javase/specs/jls/se21/html/jls-10.html#jls-10.4
+==================================================
+ERROR_ID: JAVA_018
+TECHNOLOGY: Java (DSA)
+CATEGORY: Performance / Time Limit Exceeded
+ERROR_NAME: Time Limit Exceeded (TLE)
+ERROR_MESSAGE:
+Time Limit Exceeded
+(Online judge verdict; no Java exception.)
+DESCRIPTION:
+The program is correct for small inputs but too slow for the largest constraints. Usually the algorithm's complexity is too high, sometimes slow I/O or inefficient Java operations are the cause.
+POSSIBLE_CAUSES:
+1. O(n^2) or worse algorithm when n is up to 10^5 or 10^6 (roughly 10^8 simple operations per second is a common rough estimate).
+2. Recursion without memoization (exponential time).
+3. String concatenation in loops (s += x creates new strings, O(n^2) total).
+4. Scanner for large input, or printing line by line with System.out.println.
+5. Using list.contains or list.remove(Object) in loops (O(n) each).
+6. Infinite loop in some cases (binary search, two pointers).
+DIAGNOSTIC_STEPS:
+1. Compute complexity from constraints: n = 10^5 needs about O(n log n) or better.
+2. Time the solution locally on the maximum-size generated input.
+3. Check for nested loops over n and repeated linear searches.
+SOLUTIONS:
+1. Choose a better algorithm (hashing, sorting, two pointers, prefix sums, binary search, DP with memoization).
+2. Use StringBuilder for building strings.
+3. Use BufferedReader/StringTokenizer for input and a single StringBuilder or PrintWriter for output.
+4. Replace List lookups with HashSet or HashMap.
+INCORRECT_CODE:
+[CODE: java]
+String out = "";
+for (int x : result) out += x + " ";          // O(n^2)
+for (int i = 0; i < n; i++)
+    for (int j = i + 1; j < n; j++)
+        if (a[i] + a[j] == target) return true;  // O(n^2) for n = 10^5
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+StringBuilder sb = new StringBuilder();
+for (int x : result) sb.append(x).append(' ');
+System.out.println(sb);
+Set<Integer> seen = new HashSet<>();
+for (int x : a) {
+    if (seen.contains(target - x)) return true;
+    seen.add(x);
+}
+// O(n) expected time, O(n) space
+[/CODE]
+PREVENTION:
+Estimate the required complexity from constraints before coding and use fast I/O for large inputs.
+KEYWORDS:
+Time Limit Exceeded, TLE, time complexity, O(n^2) too slow, constraints 10^5, StringBuilder, BufferedReader fast input, Scanner slow, memoization, optimize algorithm
+APPLICABLE_VERSIONS:
+All Java versions; time limits depend on the judge.
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/StringBuilder.html
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/BufferedReader.html
+==================================================
+ERROR_ID: JAVA_019
+TECHNOLOGY: Java (DSA)
+CATEGORY: Performance / Memory Limit Exceeded
+ERROR_NAME: Memory Limit Exceeded (MLE) / OutOfMemoryError
+ERROR_MESSAGE:
+Memory Limit Exceeded (online judge verdict)
+Exception in thread "main" java.lang.OutOfMemoryError: Java heap space
+DESCRIPTION:
+The program uses more memory than allowed. Common causes are oversized DP tables, storing all intermediate results, boxing overhead (List<Integer> vs int[]) or duplicate states in BFS queues.
+POSSIBLE_CAUSES:
+1. 2D DP table of size n x m where only the previous row is needed.
+2. Long[][] or Integer[][] wrappers instead of primitive arrays.
+3. Storing all paths or subsets when only counts are needed.
+4. BFS adding duplicate nodes to the queue (visited marked too late).
+5. Adjacency matrix for a sparse graph with 10^5 nodes (10^10 cells).
+DIAGNOSTIC_STEPS:
+1. Estimate memory: an int is 4 bytes, so int[10^4][10^4] is about 400 MB.
+2. Check data structures for boxing and unnecessary storage.
+SOLUTIONS:
+1. Reduce DP space with rolling arrays (keep only one or two rows).
+2. Use primitive arrays instead of wrapper collections when possible.
+3. Use adjacency lists for sparse graphs.
+4. Mark visited on enqueue in BFS.
+INCORRECT_CODE:
+[CODE: java]
+int[][] dp = new int[n + 1][m + 1];    // n, m up to 10^4 -> about 400 MB
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+// LCS with two rows: space O(m) instead of O(n * m)
+int[] prev = new int[m + 1], cur = new int[m + 1];
+for (int i = 1; i <= n; i++) {
+    for (int j = 1; j <= m; j++) {
+        cur[j] = a.charAt(i - 1) == b.charAt(j - 1) ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    }
+    int[] tmp = prev; prev = cur; cur = tmp;
+}
+return prev[m];
+// Time O(n * m), space O(m)
+[/CODE]
+PREVENTION:
+Calculate memory from constraints before allocating, prefer primitives and keep only states needed for the next step.
+KEYWORDS:
+Memory Limit Exceeded, MLE, OutOfMemoryError Java heap space, DP space optimization, rolling array, adjacency list vs matrix, boxing overhead, Integer vs int
+APPLICABLE_VERSIONS:
+All Java versions; memory limits depend on the judge or JVM settings (-Xmx).
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/OutOfMemoryError.html
+https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html
+==================================================
+ERROR_ID: JAVA_020
+TECHNOLOGY: Java (DSA)
+CATEGORY: Logical Error / Wrong Answer / Edge Cases
+ERROR_NAME: Wrong Answer due to incorrect edge-case handling
+ERROR_MESSAGE:
+Wrong Answer
+(Online judge verdict; passes sample tests but fails hidden tests.)
+DESCRIPTION:
+The algorithm works for typical inputs but fails for boundary or special inputs that the sample tests do not cover.
+POSSIBLE_CAUSES:
+1. Empty input or single element.
+2. All elements equal, all negative, or containing zero.
+3. Maximum constraint values causing overflow.
+4. Duplicates when the solution assumes distinct values.
+5. Initializing max with 0 instead of Integer.MIN_VALUE (fails when all numbers are negative).
+6. Not resetting static or global variables between test cases.
+DIAGNOSTIC_STEPS:
+1. Write a checklist of edge cases and run each.
+2. Compare with a brute-force solution on random small inputs (stress testing).
+3. Re-read the problem statement for output format and constraints.
+SOLUTIONS:
+1. Handle trivial inputs at the start.
+2. Initialize max/min with the first element or MIN_VALUE/MAX_VALUE.
+3. Use long where sums may overflow.
+4. Reset global state for every test case.
+INCORRECT_CODE:
+[CODE: java]
+int best = 0;                         // wrong when all numbers are negative
+for (int x : nums) best = Math.max(best, x);
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+if (nums == null || nums.length == 0) throw new IllegalArgumentException("empty input");
+int best = nums[0];
+for (int x : nums) best = Math.max(best, x);
+// Kadane's maximum subarray (handles all-negative arrays)
+long cur = nums[0], maxSum = nums[0];
+for (int i = 1; i < nums.length; i++) {
+    cur = Math.max(nums[i], cur + nums[i]);
+    maxSum = Math.max(maxSum, cur);
+}
+[/CODE]
+PREVENTION:
+Before submitting, test: empty, one element, two elements, all same, all negative, maximum values and duplicates. Use stress testing against brute force.
+KEYWORDS:
+Wrong Answer, WA, edge cases, empty array, single element, all negative numbers, Integer.MIN_VALUE initialization, hidden test cases, stress testing, brute force comparison
+APPLICABLE_VERSIONS:
+All Java versions (algorithmic issue).
+SOURCE:
+Conceptual algorithm guidance (original explanation). Related Java reference:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Integer.html#MIN_VALUE
+==================================================
+ERROR_ID: JAVA_021
+TECHNOLOGY: Java (DSA)
+CATEGORY: Runtime Exception / Collections
+ERROR_NAME: ConcurrentModificationException
+ERROR_MESSAGE:
+Exception in thread "main" java.util.ConcurrentModificationException
+	at java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java)
+DESCRIPTION:
+A collection was structurally modified (add/remove) while being iterated with an iterator or enhanced for loop, other than through the iterator's own remove method. This happens even in single-threaded code.
+POSSIBLE_CAUSES:
+1. Calling list.remove(x) inside for (int x : list).
+2. Modifying a HashMap while iterating over keySet() or entrySet().
+3. Adding neighbors to a list that is currently being iterated.
+DIAGNOSTIC_STEPS:
+1. Find the loop in the stack trace and look for add/remove calls on the same collection.
+SOLUTIONS:
+1. Use removeIf: list.removeIf(x -> x % 2 == 0).
+2. Use an explicit Iterator and iterator.remove().
+3. For maps, use entrySet().removeIf(...) or collect keys to remove and delete them after the loop.
+4. Iterate over a copy when adding elements.
+INCORRECT_CODE:
+[CODE: java]
+for (Integer x : list) {
+    if (x % 2 == 0) list.remove(x);   // ConcurrentModificationException
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+list.removeIf(x -> x % 2 == 0);
+Iterator<Map.Entry<String, Integer>> it = map.entrySet().iterator();
+while (it.hasNext()) {
+    if (it.next().getValue() == 0) it.remove();
+}
+[/CODE]
+PREVENTION:
+Never modify a collection inside an enhanced for loop over the same collection; use removeIf or iterators.
+KEYWORDS:
+ConcurrentModificationException, remove while iterating, enhanced for loop remove, Iterator remove, removeIf, modify HashMap while iterating, checkForComodification
+APPLICABLE_VERSIONS:
+All Java versions; removeIf requires Java 8+.
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ConcurrentModificationException.html
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collection.html#removeIf(java.util.function.Predicate)
+==================================================
+ERROR_ID: JAVA_022
+TECHNOLOGY: Java (DSA)
+CATEGORY: Logical Error / Wrapper Comparison
+ERROR_NAME: Comparing Integer objects with == (Integer cache)
+ERROR_MESSAGE:
+No exception. Symptom: comparisons of Integer values from collections work for small numbers but fail for values outside -128 to 127.
+DESCRIPTION:
+Integer.valueOf (used by autoboxing) caches values from -128 to 127, so == between boxed Integers in that range compares the same cached objects and appears to work. For larger values, different objects are created and == returns false even when values are equal.
+POSSIBLE_CAUSES:
+1. map.get(a) == map.get(b) comparing two Integer values.
+2. Comparing elements of List<Integer> or Stack<Integer> with ==.
+3. Using == with Long or other wrapper types.
+DIAGNOSTIC_STEPS:
+1. Test with values greater than 127.
+2. Search for == between expressions returning Integer (map.get, list.get, stack.peek).
+SOLUTIONS:
+1. Use equals(): map.get(a).equals(map.get(b)), or Objects.equals for null safety.
+2. Unbox explicitly: map.get(a).intValue() == map.get(b).intValue().
+3. Store primitives in int arrays when possible.
+INCORRECT_CODE:
+[CODE: java]
+Deque<Integer> stack = new ArrayDeque<>();
+if (stack.peek() == list.get(i)) stack.pop();   // fails for values > 127
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+if (stack.peek().equals(list.get(i))) stack.pop();
+if (Objects.equals(countA.get(c), countB.get(c))) matches++;
+[/CODE]
+PREVENTION:
+Treat wrapper types as objects: compare with equals, and test with values outside the cache range.
+KEYWORDS:
+Integer == comparison, Integer cache -128 to 127, autoboxing, equals vs ==, Integer.valueOf cache, wrapper comparison, Long ==, map.get comparison
+APPLICABLE_VERSIONS:
+All Java versions with autoboxing (Java 5+). The cache upper limit can be raised with JVM options, but code must not rely on it.
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Integer.html#valueOf(int)
+https://docs.oracle.com/javase/specs/jls/se21/html/jls-5.html#jls-5.1.7
+==================================================
+ERROR_ID: JAVA_023
+TECHNOLOGY: Java (DSA)
+CATEGORY: Logical Error / Arithmetic
+ERROR_NAME: Integer division and negative modulo mistakes
+ERROR_MESSAGE:
+Possible exception: java.lang.ArithmeticException: / by zero
+Logical symptoms: averages truncated, negative remainders producing negative array indexes (ArrayIndexOutOfBoundsException), wrong answers in modular arithmetic.
+DESCRIPTION:
+Dividing two ints performs integer division and truncates toward zero. The % operator in Java keeps the sign of the dividend, so -7 % 3 is -1, not 2. Dividing an integer by zero throws ArithmeticException.
+POSSIBLE_CAUSES:
+1. double avg = sum / count with int operands.
+2. Circular array index (i - k) % n becoming negative.
+3. Prefix sum modulo problems with negative numbers.
+4. Division by a value that can be zero.
+DIAGNOSTIC_STEPS:
+1. Check operand types in divisions.
+2. Test modulo expressions with negative inputs.
+3. Check divisors for zero.
+SOLUTIONS:
+1. Cast before dividing: (double) sum / count.
+2. Normalize modulo: ((x % n) + n) % n, or Math.floorMod(x, n).
+3. Guard against division by zero.
+INCORRECT_CODE:
+[CODE: java]
+double avg = sum / count;                 // integer division
+int idx = (i - k) % n;                    // can be negative
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+if (count == 0) return 0.0;
+double avg = (double) sum / count;
+int idx = Math.floorMod(i - k, n);        // always in [0, n)
+[/CODE]
+PREVENTION:
+Be explicit about numeric types, use Math.floorMod for indexes and test negative inputs.
+KEYWORDS:
+integer division truncation, negative modulo Java, Math.floorMod, ArithmeticException / by zero, cast to double, circular array index, remainder sign
+APPLICABLE_VERSIONS:
+All Java versions; Math.floorMod requires Java 8+.
+SOURCE:
+https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.17.2
+https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.17.3
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Math.html#floorMod(int,int)
+==================================================
+ERROR_ID: JAVA_024
+TECHNOLOGY: Java (DSA)
+CATEGORY: Logical Error / Backtracking References
+ERROR_NAME: Adding a mutable list reference in backtracking (aliasing)
+ERROR_MESSAGE:
+No exception. Symptom: the result contains several empty lists or many copies of the same final list, for example [[], [], [], []].
+DESCRIPTION:
+In backtracking, the current path list is modified as recursion proceeds. Adding the same list object to the result stores a reference, so later changes (including removals during backtracking) change every stored entry. A similar aliasing bug occurs with Arrays.fill on a 2D array row.
+POSSIBLE_CAUSES:
+1. result.add(path) instead of result.add(new ArrayList<>(path)).
+2. Arrays.fill(grid, row) making every row refer to the same array.
+3. Reusing one int[] in a list of states.
+DIAGNOSTIC_STEPS:
+1. Print the result after each addition; entries change after being added.
+2. Check where shared objects are inserted into collections.
+SOLUTIONS:
+1. Add a copy of the path.
+2. Create a new array for each row.
+INCORRECT_CODE:
+[CODE: java]
+void backtrack(int[] nums, int start, List<Integer> path, List<List<Integer>> result) {
+    result.add(path);                       // stores a reference
+    for (int i = start; i < nums.length; i++) {
+        path.add(nums[i]);
+        backtrack(nums, i + 1, path, result);
+        path.remove(path.size() - 1);
+    }
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+void backtrack(int[] nums, int start, List<Integer> path, List<List<Integer>> result) {
+    result.add(new ArrayList<>(path));      // copy of current state
+    for (int i = start; i < nums.length; i++) {
+        path.add(nums[i]);
+        backtrack(nums, i + 1, path, result);
+        path.remove(path.size() - 1);
+    }
+}
+// Subsets: time O(n * 2^n), space O(n) recursion plus output
+[/CODE]
+PREVENTION:
+Copy mutable state whenever it is saved into a result, and never share array rows unintentionally.
+KEYWORDS:
+backtracking result empty lists, add copy of list, new ArrayList<>(path), reference aliasing, subsets permutations, mutable state, Arrays.fill 2D shared row
+APPLICABLE_VERSIONS:
+All Java versions (language reference semantics).
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayList.html#%3Cinit%3E(java.util.Collection)
+https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.3.1
+==================================================
+ERROR_ID: JAVA_025
+TECHNOLOGY: Java (DSA)
+CATEGORY: Collections Mistake / PriorityQueue
+ERROR_NAME: PriorityQueue misuse (min-heap default, iteration order, stale entries)
+ERROR_MESSAGE:
+No exception. Symptoms: getting the smallest element when the largest was expected, printing the queue shows unsorted order, Dijkstra returns wrong distances or runs slowly.
+DESCRIPTION:
+Java PriorityQueue is a min-heap by default. Its iterator and toString do not return elements in priority order. Changing an element's priority after insertion does not reorder the heap.
+POSSIBLE_CAUSES:
+1. Expecting a max-heap without providing a comparator.
+2. Iterating with for-each or printing the queue to get sorted order.
+3. Mutating objects already in the heap (for example updating a distance field).
+4. Using pq.remove(obj) repeatedly, which is O(n) per call.
+DIAGNOSTIC_STEPS:
+1. Print elements using poll() in a loop instead of iterating.
+2. Check whether elements are modified after insertion.
+SOLUTIONS:
+1. Max-heap: new PriorityQueue<>(Collections.reverseOrder()) or (a, b) -> Integer.compare(b, a).
+2. Use poll() to retrieve elements in order.
+3. In Dijkstra, insert a new entry when a distance improves and skip stale entries when polled (lazy deletion).
+INCORRECT_CODE:
+[CODE: java]
+PriorityQueue<Integer> pq = new PriorityQueue<>();   // min-heap
+for (int x : nums) pq.offer(x);
+int largest = pq.poll();                              // returns the smallest
+System.out.println(pq);                               // not sorted order
+[/CODE]
+CORRECT_CODE:
+[CODE: java]
+PriorityQueue<Integer> maxHeap = new PriorityQueue<>(Collections.reverseOrder());
+// Dijkstra with lazy deletion
+PriorityQueue<int[]> pq = new PriorityQueue<>((a, b) -> Integer.compare(a[1], b[1]));
+pq.offer(new int[]{src, 0});
+while (!pq.isEmpty()) {
+    int[] top = pq.poll();
+    int u = top[0], d = top[1];
+    if (d > dist[u]) continue;                        // stale entry
+    for (int[] e : adj.get(u)) {
+        int v = e[0], w = e[1];
+        if (dist[u] + w < dist[v]) { dist[v] = dist[u] + w; pq.offer(new int[]{v, dist[v]}); }
+    }
+}
+// Time O((V + E) log V), space O(V + E)
+[/CODE]
+PREVENTION:
+Remember the default is a min-heap, retrieve with poll(), and never mutate heap elements in place.
+KEYWORDS:
+PriorityQueue max heap, Collections.reverseOrder, min-heap default, PriorityQueue iteration order, Dijkstra lazy deletion, stale entries, heap comparator, poll
+APPLICABLE_VERSIONS:
+All Java versions (Java 5+ PriorityQueue).
+SOURCE:
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/PriorityQueue.html
+https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collections.html#reverseOrder()
+==================================================

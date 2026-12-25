@@ -1,0 +1,1090 @@
+==================================================
+ERROR_ID: MONGO_001
+TECHNOLOGY: MongoDB / Mongoose
+CATEGORY: Database Connection Error
+ERROR_NAME: MongooseServerSelectionError: connect ECONNREFUSED (local MongoDB)
+ERROR_MESSAGE:
+MongooseServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017
+MongooseServerSelectionError: connect ECONNREFUSED ::1:27017
+DESCRIPTION:
+The driver could not find a reachable MongoDB server within serverSelectionTimeoutMS (30 seconds by default). ECONNREFUSED means nothing is listening on that host and port.
+POSSIBLE_CAUSES:
+1. The local mongod service is not running or not installed.
+2. Node.js 17+ resolves "localhost" to IPv6 ::1, but mongod listens only on 127.0.0.1.
+3. Wrong port, or MongoDB runs in Docker without a published port.
+DIAGNOSTIC_STEPS:
+1. Check the service:
+   Windows: Get-Service MongoDB   (or open Services and look for MongoDB Server)
+   Linux: sudo systemctl status mongod
+2. Test with the shell: mongosh "mongodb://127.0.0.1:27017"
+3. Check the listening port: Windows netstat -ano | findstr :27017 ; Linux ss -ltnp | grep 27017
+4. Note whether the error shows ::1 or 127.0.0.1.
+SOLUTIONS:
+1. Start MongoDB:
+   Windows: Start-Service MongoDB (run PowerShell as Administrator)
+   Linux: sudo systemctl start mongod
+2. Use 127.0.0.1 instead of localhost in the connection string.
+3. Docker: docker run -d -p 27017:27017 --name mongo mongo, then connect to 127.0.0.1:27017.
+4. Fail fast with a lower serverSelectionTimeoutMS during development.
+INCORRECT_CODE:
+[CODE: javascript]
+mongoose.connect('mongodb://localhost:27017/shop');
+app.listen(3000); // server starts even if DB is down
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+async function start() {
+  try {
+    await mongoose.connect(process.env.MONGO_URI ?? 'mongodb://127.0.0.1:27017/shop', {
+      serverSelectionTimeoutMS: 5000,
+    });
+    app.listen(3000);
+  } catch (err) {
+    console.error('MongoDB connection failed:', err.message);
+    process.exit(1);
+  }
+}
+start();
+[/CODE]
+PREVENTION:
+Connect before starting the HTTP server, store the URI in an environment variable and prefer 127.0.0.1 for local development.
+KEYWORDS:
+MongooseServerSelectionError, ECONNREFUSED 27017, mongod not running, connect ECONNREFUSED ::1, localhost IPv6, MongoDB service, serverSelectionTimeoutMS
+APPLICABLE_VERSIONS:
+Mongoose 6+ and MongoDB Node.js driver 4+. IPv6 localhost behavior applies to Node.js 17+.
+SOURCE:
+https://mongoosejs.com/docs/connections.html
+https://www.mongodb.com/docs/manual/tutorial/install-mongodb-on-windows/
+https://www.mongodb.com/docs/manual/administration/install-on-linux/
+==================================================
+ERROR_ID: MONGO_002
+TECHNOLOGY: MongoDB Atlas / Mongoose
+CATEGORY: MongoDB Atlas Connection Problem
+ERROR_NAME: Atlas IP address not in access list
+ERROR_MESSAGE:
+MongooseServerSelectionError: Could not connect to any servers in your MongoDB Atlas cluster. One common reason is that you're trying to access the database from an IP that isn't whitelisted. Make sure your current IP address is on your Atlas cluster's IP whitelist.
+DESCRIPTION:
+MongoDB Atlas blocks connections from IP addresses that are not in the project's IP Access List. The driver times out during server selection.
+POSSIBLE_CAUSES:
+1. Your current public IP is not in the access list (it changes on home networks, mobile hotspots and VPNs).
+2. The app is deployed to a platform with dynamic outbound IPs (Vercel, Render, Heroku).
+3. A corporate or college firewall blocks outbound port 27017.
+4. The cluster is paused.
+DIAGNOSTIC_STEPS:
+1. Atlas UI: Security > Network Access, check listed IPs.
+2. Check your public IP (for example on the Atlas "Add Current IP Address" dialog).
+3. Test port reachability: Windows Test-NetConnection <shard-host> -Port 27017 ; Linux nc -zv <shard-host> 27017
+4. Check cluster status in the Atlas dashboard.
+SOLUTIONS:
+1. Add your current IP address in Network Access.
+2. For serverless platforms with dynamic IPs, allow 0.0.0.0/0 only with strong database credentials and least-privilege users; this exposes the cluster to connection attempts from any IP. Safer options are private endpoints, VPC peering or platform integrations with static egress IPs.
+3. Try another network if a firewall blocks port 27017.
+4. Resume a paused cluster.
+INCORRECT_CODE:
+Not Applicable
+CORRECT_CODE:
+[CODE: javascript]
+await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
+[/CODE]
+PREVENTION:
+Keep the access list current, document required IPs for deployments and use separate database users per environment.
+KEYWORDS:
+Atlas IP whitelist, IP Access List, Could not connect to any servers in your MongoDB Atlas cluster, Network Access, 0.0.0.0/0, firewall port 27017, cluster paused
+APPLICABLE_VERSIONS:
+All MongoDB Atlas clusters; message text from Mongoose 5.x and later.
+SOURCE:
+https://www.mongodb.com/docs/atlas/security/ip-access-list/
+https://www.mongodb.com/docs/atlas/troubleshoot-connection/
+==================================================
+ERROR_ID: MONGO_003
+TECHNOLOGY: MongoDB / MongoDB Atlas
+CATEGORY: Authentication Error
+ERROR_NAME: bad auth : Authentication failed
+ERROR_MESSAGE:
+MongoServerError: bad auth : Authentication failed.
+MongoServerError: Authentication failed.
+DESCRIPTION:
+The server rejected the username, password or authentication database in the connection string.
+POSSIBLE_CAUSES:
+1. Wrong database user or password (Atlas database users are different from Atlas website login accounts).
+2. Password contains special characters (@ : / ? # [ ] %) that are not URL-encoded.
+3. The placeholder <password> was left in the connection string, including the angle brackets.
+4. Wrong authSource for self-hosted MongoDB (user created in admin but authenticating against another database).
+DIAGNOSTIC_STEPS:
+1. Atlas: Security > Database Access, confirm the user exists and has a role on the target database.
+2. Test credentials with mongosh using the same URI.
+3. Check the password for special characters.
+SOLUTIONS:
+1. Reset the database user password in Atlas and update the environment variable.
+2. URL-encode the password: encodeURIComponent(password), for example p@ss becomes p%40ss.
+3. Add authSource=admin for self-hosted users created in the admin database.
+INCORRECT_CODE:
+[CODE: text]
+MONGO_URI=mongodb+srv://appuser:<p@ss:word>@cluster0.example.mongodb.net/shop
+[/CODE]
+CORRECT_CODE:
+[CODE: text]
+MONGO_URI=mongodb+srv://appuser:p%40ss%3Aword@cluster0.example.mongodb.net/shop?retryWrites=true&w=majority
+# self-hosted:
+MONGO_URI=mongodb://appuser:secret@127.0.0.1:27017/shop?authSource=admin
+[/CODE]
+PREVENTION:
+Use generated passwords without special characters or always encode them, keep credentials in environment variables and never commit them.
+KEYWORDS:
+bad auth, Authentication failed, MongoServerError auth, wrong password, URL encode password, authSource admin, Atlas database user, special characters connection string
+APPLICABLE_VERSIONS:
+All MongoDB versions with authentication enabled; all Atlas clusters.
+SOURCE:
+https://www.mongodb.com/docs/manual/reference/connection-string/
+https://www.mongodb.com/docs/atlas/security-add-mongodb-users/
+==================================================
+ERROR_ID: MONGO_004
+TECHNOLOGY: MongoDB Atlas / Node.js
+CATEGORY: MongoDB Atlas Connection Problem / DNS
+ERROR_NAME: querySrv ENOTFOUND / ECONNREFUSED
+ERROR_MESSAGE:
+Error: querySrv ENOTFOUND _mongodb._tcp.cluster0.example.mongodb.net
+Error: querySrv ECONNREFUSED _mongodb._tcp.cluster0.example.mongodb.net
+DESCRIPTION:
+A mongodb+srv:// connection string requires a DNS SRV lookup to discover cluster hosts. The lookup failed.
+POSSIBLE_CAUSES:
+1. Typo in the cluster hostname.
+2. The local DNS server or router does not support SRV queries correctly.
+3. Network restrictions (corporate DNS, VPN, some ISPs).
+4. No internet connection.
+DIAGNOSTIC_STEPS:
+1. Copy the connection string again from Atlas (Connect > Drivers).
+2. Test the SRV record:
+   Windows: nslookup -type=SRV _mongodb._tcp.cluster0.example.mongodb.net
+   Linux/macOS: dig SRV _mongodb._tcp.cluster0.example.mongodb.net
+3. Repeat the test with a public DNS server to see if your DNS is the problem.
+SOLUTIONS:
+1. Fix the hostname.
+2. Change DNS servers on the machine or router to a reliable public resolver.
+3. Use the standard (non-SRV) mongodb:// connection string listing all hosts, which Atlas provides for older drivers.
+4. Disconnect VPN or ask the network administrator to allow DNS SRV queries.
+INCORRECT_CODE:
+[CODE: text]
+MONGO_URI=mongodb+srv://user:pass@cluster0.exmple.mongodb.net/app   (typo in host)
+[/CODE]
+CORRECT_CODE:
+[CODE: text]
+MONGO_URI=mongodb+srv://user:pass@cluster0.example.mongodb.net/app?retryWrites=true&w=majority
+[/CODE]
+PREVENTION:
+Copy URIs directly from Atlas, keep them in environment variables and test DNS when switching networks.
+KEYWORDS:
+querySrv ENOTFOUND, querySrv ECONNREFUSED, mongodb+srv, SRV record, DNS lookup, nslookup SRV, Atlas DNS, seedlist
+APPLICABLE_VERSIONS:
+Drivers supporting mongodb+srv (Node.js driver 3.x+). Applies to Atlas and other SRV-based deployments.
+SOURCE:
+https://www.mongodb.com/docs/manual/reference/connection-string/
+https://www.mongodb.com/docs/atlas/troubleshoot-connection/
+==================================================
+ERROR_ID: MONGO_005
+TECHNOLOGY: MongoDB / Mongoose
+CATEGORY: Duplicate Key Error
+ERROR_NAME: E11000 duplicate key error
+ERROR_MESSAGE:
+MongoServerError: E11000 duplicate key error collection: shop.users index: email_1 dup key: { email: "a@example.com" }
+DESCRIPTION:
+An insert or update would create two documents with the same value for a field covered by a unique index. The error code is 11000.
+POSSIBLE_CAUSES:
+1. User registration with an email or username that already exists.
+2. Unique index on a field that many documents leave empty: missing values are indexed as null, so a second document without the field conflicts.
+3. An old unique index still exists after the field was renamed or the unique option removed from the schema.
+4. Retrying an insert with the same _id.
+DIAGNOSTIC_STEPS:
+1. Read the index name and dup key in the message.
+2. List indexes: db.users.getIndexes() in mongosh.
+3. Find the existing document: db.users.find({ email: "a@example.com" })
+SOLUTIONS:
+1. Catch error code 11000 and return HTTP 409 Conflict with a clear message.
+2. For optional unique fields, use a partial index (or sparse index) so documents without the field are not indexed.
+3. Drop obsolete indexes after confirming they are not needed: db.users.dropIndex("username_1"). Dropping a unique index removes the uniqueness guarantee, so verify first.
+INCORRECT_CODE:
+[CODE: javascript]
+const user = await User.create(req.body); // crashes with 500 on duplicate email
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+try {
+  const user = await User.create(req.body);
+  res.status(201).json(user);
+} catch (err) {
+  if (err.code === 11000) {
+    const field = Object.keys(err.keyValue || {})[0];
+    return res.status(409).json({ error: `${field} already exists` });
+  }
+  throw err;
+}
+// optional unique field:
+// schema.index({ phone: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } });
+[/CODE]
+PREVENTION:
+Design unique indexes deliberately, handle 11000 in a central error handler and keep index definitions in sync with the schema.
+KEYWORDS:
+E11000, duplicate key error, code 11000, unique index, dup key, keyValue, 409 Conflict, partial index, sparse index, null duplicate
+APPLICABLE_VERSIONS:
+All MongoDB versions. err.keyValue is available in MongoDB 4.2+ / Mongoose 5.7+.
+SOURCE:
+https://www.mongodb.com/docs/manual/core/index-unique/
+https://www.mongodb.com/docs/manual/core/index-partial/
+==================================================
+ERROR_ID: MONGO_006
+TECHNOLOGY: Mongoose
+CATEGORY: Schema Validation Error
+ERROR_NAME: ValidationError: Path is required
+ERROR_MESSAGE:
+ValidationError: User validation failed: email: Path `email` is required., age: Path `age` (12) is less than minimum allowed value (18).
+DESCRIPTION:
+Mongoose validated the document against the schema before saving and one or more fields failed validation rules (required, min, max, enum, match, custom validators).
+POSSIBLE_CAUSES:
+1. The request body is missing fields or uses different field names than the schema.
+2. req.body is undefined because body parsing middleware is missing.
+3. Values outside allowed ranges or enum values.
+DIAGNOSTIC_STEPS:
+1. Log err.errors to see each failing path and its message.
+2. Log the data passed to create() or new Model().
+3. Compare field names (for example userName vs username).
+SOLUTIONS:
+1. Return HTTP 400 with field-level messages from err.errors.
+2. Fix the client payload or the schema rules.
+3. Validate input at the API layer as well (zod, Joi, express-validator) for clearer messages.
+INCORRECT_CODE:
+[CODE: javascript]
+const userSchema = new mongoose.Schema({ email: { type: String, required: true } });
+await User.create({ mail: 'a@example.com' }); // wrong field name
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+try {
+  await User.create({ email: req.body.email });
+} catch (err) {
+  if (err.name === 'ValidationError') {
+    const errors = Object.fromEntries(
+      Object.entries(err.errors).map(([path, e]) => [path, e.message])
+    );
+    return res.status(400).json({ errors });
+  }
+  throw err;
+}
+[/CODE]
+PREVENTION:
+Keep schema field names consistent with the API contract and add custom error messages in schema definitions.
+KEYWORDS:
+ValidationError, validation failed, Path is required, required field, min max enum, err.errors, Mongoose schema validation, 400 Bad Request
+APPLICABLE_VERSIONS:
+Mongoose 5, 6, 7 and 8.
+SOURCE:
+https://mongoosejs.com/docs/validation.html
+==================================================
+ERROR_ID: MONGO_007
+TECHNOLOGY: Mongoose
+CATEGORY: ObjectId and CastError
+ERROR_NAME: CastError: Cast to ObjectId failed
+ERROR_MESSAGE:
+CastError: Cast to ObjectId failed for value "abc123" (type string) at path "_id" for model "Product"
+DESCRIPTION:
+Mongoose tried to convert a value to the schema type (here ObjectId) and the value is not a valid ObjectId (24 hex characters).
+POSSIBLE_CAUSES:
+1. Invalid id in the URL (/products/abc123 or /products/undefined).
+2. A static route like /products/featured matched by /products/:id.
+3. Frontend sends the wrong field (for example a name instead of _id).
+4. CastError on other types, such as a string sent for a Number field.
+DIAGNOSTIC_STEPS:
+1. Log req.params.id and its length.
+2. Check err.path, err.value and err.kind.
+3. Check route order in Express.
+SOLUTIONS:
+1. Validate the id before querying and return 400 for invalid ids.
+2. Handle CastError in the error middleware.
+3. Register static routes before parameter routes.
+INCORRECT_CODE:
+[CODE: javascript]
+const product = await Product.findById(req.params.id); // throws for "abc123"
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+if (!mongoose.isValidObjectId(req.params.id)) {
+  return res.status(400).json({ error: 'Invalid product id' });
+}
+const product = await Product.findById(req.params.id);
+if (!product) return res.status(404).json({ error: 'Product not found' });
+res.json(product);
+[/CODE]
+PREVENTION:
+Validate route parameters with middleware and map CastError to 400 globally.
+KEYWORDS:
+CastError, Cast to ObjectId failed, invalid ObjectId, isValidObjectId, findById error, 24 hex characters, route param validation, Cast to Number failed
+APPLICABLE_VERSIONS:
+Mongoose 5 through 8. isValidObjectId exists in Mongoose 5.7.12+ (behavior became stricter in Mongoose 6+).
+SOURCE:
+https://mongoosejs.com/docs/api/mongoose.html#Mongoose.prototype.isValidObjectId()
+https://mongoosejs.com/docs/tutorials/query_casting.html
+==================================================
+ERROR_ID: MONGO_008
+TECHNOLOGY: MongoDB Node.js Driver / BSON
+CATEGORY: ObjectId Error
+ERROR_NAME: BSONError: input must be a 24 character hex string
+ERROR_MESSAGE:
+BSONError: input must be a 24 character hex string, 12 byte Uint8Array, or an integer
+(Older bson versions: BSONTypeError: Argument passed in must be a string of 12 bytes or a string of 24 hex characters or an integer)
+DESCRIPTION:
+Code created an ObjectId manually (new ObjectId(value) or new mongoose.Types.ObjectId(value)) with a value that is not a valid ObjectId.
+POSSIBLE_CAUSES:
+1. Passing undefined, an empty string or a non-hex id from user input.
+2. Passing a whole object instead of the id string.
+3. Passing an already-numeric id from another database.
+DIAGNOSTIC_STEPS:
+1. Log the value and typeof value before conversion.
+2. Check ObjectId.isValid(value).
+SOLUTIONS:
+1. Validate before converting and return 400 for invalid input.
+2. Pass the string id, not the object.
+INCORRECT_CODE:
+[CODE: javascript]
+const { ObjectId } = require('mongodb');
+const doc = await db.collection('orders').findOne({ _id: new ObjectId(req.params.id) });
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const { ObjectId } = require('mongodb');
+const { id } = req.params;
+if (!ObjectId.isValid(id)) return res.status(400).json({ error: 'Invalid id' });
+const doc = await db.collection('orders').findOne({ _id: new ObjectId(id) });
+[/CODE]
+PREVENTION:
+Never construct ObjectIds from unvalidated input, and centralize id parsing in a helper.
+KEYWORDS:
+BSONError, BSONTypeError, 24 character hex string, new ObjectId error, ObjectId.isValid, invalid id, mongodb driver ObjectId
+APPLICABLE_VERSIONS:
+BSONError message: bson 5+ (MongoDB Node.js driver 5+). Older drivers show BSONTypeError.
+SOURCE:
+https://www.mongodb.com/docs/manual/reference/bson-types/#objectid
+https://mongodb.github.io/node-mongodb-native/
+==================================================
+ERROR_ID: MONGO_009
+TECHNOLOGY: Mongoose
+CATEGORY: Database Connection Error
+ERROR_NAME: Operation buffering timed out after 10000ms
+ERROR_MESSAGE:
+MongooseError: Operation `users.find()` buffering timed out after 10000ms
+DESCRIPTION:
+Mongoose buffers model operations until a connection is established. If no connection is made within bufferTimeoutMS (10 seconds by default), the operation fails.
+POSSIBLE_CAUSES:
+1. mongoose.connect() was never called or failed silently.
+2. Connection errors not awaited or logged (wrong URI, IP access list, auth).
+3. Models created on a different connection (mongoose.createConnection) than the one connected.
+4. Queries run before connect() completes in serverless functions.
+DIAGNOSTIC_STEPS:
+1. Await mongoose.connect() and log errors.
+2. Listen to connection events: mongoose.connection.on('error', console.error)
+3. Check mongoose.connection.readyState (1 means connected).
+SOLUTIONS:
+1. Await the connection before starting the server or handling requests.
+2. Fix the underlying connection error (see MONGO_001 to MONGO_004).
+3. If using createConnection, register models on that connection: conn.model('User', schema).
+4. Optionally disable buffering (bufferCommands: false) to fail fast.
+INCORRECT_CODE:
+[CODE: javascript]
+mongoose.connect(process.env.MONGO_URI); // not awaited, errors ignored
+const conn = mongoose.createConnection(process.env.OTHER_URI);
+const User = mongoose.model('User', userSchema); // registered on default connection
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+mongoose.connection.on('error', (err) => console.error('Mongo error:', err.message));
+await mongoose.connect(process.env.MONGO_URI);
+const User = mongoose.model('User', userSchema);
+// separate connection: const User2 = conn.model('User', userSchema);
+[/CODE]
+PREVENTION:
+Always await and log the connection, use one connection module, and register models on the correct connection.
+KEYWORDS:
+buffering timed out, bufferTimeoutMS, 10000ms, mongoose not connected, readyState, createConnection model, bufferCommands, query hangs
+APPLICABLE_VERSIONS:
+Mongoose 5.x through 8.x.
+SOURCE:
+https://mongoosejs.com/docs/connections.html#buffering
+https://mongoosejs.com/docs/connections.html#multiple_connections
+==================================================
+ERROR_ID: MONGO_010
+TECHNOLOGY: Mongoose
+CATEGORY: Mongoose Model Configuration
+ERROR_NAME: OverwriteModelError: Cannot overwrite model once compiled
+ERROR_MESSAGE:
+OverwriteModelError: Cannot overwrite `User` model once compiled.
+DESCRIPTION:
+mongoose.model('User', schema) was called more than once with the same name on the same connection.
+POSSIBLE_CAUSES:
+1. Hot reloading in Next.js or serverless development re-executes model files.
+2. The model is defined in more than one file.
+3. Test runners re-import modules without resetting Mongoose.
+DIAGNOSTIC_STEPS:
+1. Search the codebase for mongoose.model('User'.
+2. Check whether the error appears only after hot reload or in tests.
+SOLUTIONS:
+1. Reuse the existing model if it is already compiled.
+2. Define each model in exactly one module and import it elsewhere.
+3. In tests, call mongoose.deleteModel('User') in teardown if models must be redefined.
+INCORRECT_CODE:
+[CODE: javascript]
+export default mongoose.model('User', userSchema);
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+export default mongoose.models.User || mongoose.model('User', userSchema);
+[/CODE]
+PREVENTION:
+Keep one model definition per file and use the models cache pattern in hot-reloading frameworks.
+KEYWORDS:
+OverwriteModelError, Cannot overwrite model once compiled, mongoose.models, Next.js mongoose, hot reload, deleteModel, model already defined
+APPLICABLE_VERSIONS:
+Mongoose 5 through 8.
+SOURCE:
+https://mongoosejs.com/docs/models.html
+https://mongoosejs.com/docs/api/mongoose.html#Mongoose.prototype.deleteModel()
+==================================================
+ERROR_ID: MONGO_011
+TECHNOLOGY: Mongoose
+CATEGORY: Mongoose Model Configuration / Populate
+ERROR_NAME: MissingSchemaError: Schema hasn't been registered for model
+ERROR_MESSAGE:
+MissingSchemaError: Schema hasn't been registered for model "Post".
+Use mongoose.model(name, schema)
+DESCRIPTION:
+Mongoose needed a model (usually for populate() via a ref) that has not been registered yet.
+POSSIBLE_CAUSES:
+1. The model file containing mongoose.model('Post', ...) is never imported before populate runs.
+2. The ref name does not match the model name exactly (case-sensitive): ref: 'post' vs 'Post'.
+3. The model was registered on a different connection.
+DIAGNOSTIC_STEPS:
+1. Compare the ref value in the schema with the model name.
+2. Check that the model file is imported in the application entry point.
+3. Log mongoose.modelNames().
+SOLUTIONS:
+1. Import the referenced model file before querying.
+2. Fix the ref spelling.
+3. Pass the model directly: populate({ path: 'posts', model: Post }).
+INCORRECT_CODE:
+[CODE: javascript]
+const userSchema = new mongoose.Schema({
+  posts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'post' }], // wrong case
+});
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+require('./models/Post'); // registers 'Post'
+const userSchema = new mongoose.Schema({
+  posts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Post' }],
+});
+const user = await User.findById(id).populate('posts');
+[/CODE]
+PREVENTION:
+Load all models in one index file at startup and keep ref names identical to model names.
+KEYWORDS:
+MissingSchemaError, Schema hasn't been registered for model, populate error, ref name, model not registered, modelNames
+APPLICABLE_VERSIONS:
+Mongoose 5 through 8.
+SOURCE:
+https://mongoosejs.com/docs/populate.html
+==================================================
+ERROR_ID: MONGO_012
+TECHNOLOGY: Mongoose
+CATEGORY: Query Mistake / Version Migration
+ERROR_NAME: Model.find() no longer accepts a callback
+ERROR_MESSAGE:
+MongooseError: Model.find() no longer accepts a callback
+(also Model.findById(), Model.prototype.save(), etc.)
+DESCRIPTION:
+Mongoose 7 removed callback support from model and query functions. Code written for older versions with callbacks fails after upgrading.
+POSSIBLE_CAUSES:
+1. Upgrading Mongoose to 7 or 8 with old callback-style code.
+2. Following outdated tutorials.
+DIAGNOSTIC_STEPS:
+1. Check the version: npm ls mongoose
+2. Search for patterns like .find({}, function (err, docs) or .save((err) =>.
+SOLUTIONS:
+1. Convert to async/await or promises.
+2. Pin Mongoose 6 temporarily only if migration is impossible, then plan the upgrade.
+INCORRECT_CODE:
+[CODE: javascript]
+User.find({}, (err, users) => {
+  if (err) return res.status(500).send(err);
+  res.json(users);
+});
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+app.get('/users', async (req, res, next) => {
+  try {
+    const users = await User.find({}).lean();
+    res.json(users);
+  } catch (err) {
+    next(err);
+  }
+});
+[/CODE]
+PREVENTION:
+Read the Mongoose migration guide before major upgrades and use async/await consistently.
+KEYWORDS:
+no longer accepts a callback, Mongoose 7 callbacks removed, MongooseError callback, async await mongoose, migrating to 7, find callback
+APPLICABLE_VERSIONS:
+Mongoose 7.0+ (including 8.x).
+SOURCE:
+https://mongoosejs.com/docs/migrating_to_7.html
+==================================================
+ERROR_ID: MONGO_013
+TECHNOLOGY: MongoDB / Mongoose
+CATEGORY: Query Mistake / Configuration
+ERROR_NAME: Query returns empty results (wrong database or collection)
+ERROR_MESSAGE:
+No error message. Symptoms: find() returns [], findOne() returns null, but data is visible in Compass or Atlas.
+DESCRIPTION:
+The application is connected to a different database or collection than the one containing the data.
+POSSIBLE_CAUSES:
+1. Connection string has no database name, so the default database "test" is used.
+2. Mongoose pluralizes and lowercases model names: model 'Person' uses collection 'people', model 'User' uses 'users'.
+3. Data was imported into a collection with a different name.
+4. Different cluster or environment variable in development and production.
+DIAGNOSTIC_STEPS:
+1. Log mongoose.connection.name (database) and Model.collection.name.
+2. In mongosh: show dbs, use <db>, show collections.
+3. Compare with the database and collection shown in Compass or Atlas.
+SOLUTIONS:
+1. Add the database name to the URI: ...mongodb.net/shop?retryWrites=true or use the dbName option.
+2. Specify the collection explicitly: new Schema({...}, { collection: 'user_data' }) or the third argument of mongoose.model.
+INCORRECT_CODE:
+[CODE: text]
+MONGO_URI=mongodb+srv://user:pass@cluster0.example.mongodb.net/?retryWrites=true   (database defaults to test)
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+await mongoose.connect(process.env.MONGO_URI, { dbName: 'shop' });
+const Person = mongoose.model('Person', personSchema, 'persons'); // explicit collection
+console.log(mongoose.connection.name, Person.collection.name);
+[/CODE]
+PREVENTION:
+Always include the database name in connection strings and log the database name at startup.
+KEYWORDS:
+empty results, find returns empty array, findOne null, test database, wrong collection, pluralize, collection name, dbName, mongoose.connection.name
+APPLICABLE_VERSIONS:
+Mongoose 5 through 8; all MongoDB versions.
+SOURCE:
+https://mongoosejs.com/docs/models.html#compiling
+https://mongoosejs.com/docs/guide.html#collection
+https://mongoosejs.com/docs/connections.html#options
+==================================================
+ERROR_ID: MONGO_014
+TECHNOLOGY: Mongoose
+CATEGORY: Query Mistake
+ERROR_NAME: findOneAndUpdate returns the old document
+ERROR_MESSAGE:
+No error message. Symptom: the API responds with the document as it was before the update.
+DESCRIPTION:
+findOneAndUpdate() and findByIdAndUpdate() return the document before the update by default.
+POSSIBLE_CAUSES:
+1. Missing the new: true option (or returnDocument: 'after').
+2. Assuming the update result contains the modified document.
+DIAGNOSTIC_STEPS:
+1. Check the options passed to the update call.
+2. Query the document again to confirm the update was saved.
+SOLUTIONS:
+1. Pass { new: true } or { returnDocument: 'after' }.
+2. Add runValidators: true if validation should run on updates (see MONGO_015).
+INCORRECT_CODE:
+[CODE: javascript]
+const user = await User.findByIdAndUpdate(id, { name: 'Asha' });
+res.json(user); // old name
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const user = await User.findByIdAndUpdate(
+  id,
+  { $set: { name: 'Asha' } },
+  { new: true, runValidators: true }
+);
+if (!user) return res.status(404).json({ error: 'User not found' });
+res.json(user);
+[/CODE]
+PREVENTION:
+Create a helper or code convention for updates that always sets new: true and runValidators: true.
+KEYWORDS:
+findOneAndUpdate old document, findByIdAndUpdate new true, returnDocument after, update returns previous value, mongoose update
+APPLICABLE_VERSIONS:
+Mongoose 5 through 8. returnDocument option is supported in Mongoose 6+.
+SOURCE:
+https://mongoosejs.com/docs/tutorials/findoneandupdate.html
+==================================================
+ERROR_ID: MONGO_015
+TECHNOLOGY: Mongoose
+CATEGORY: Schema Validation
+ERROR_NAME: Validation not running on update queries
+ERROR_MESSAGE:
+No error message. Symptom: invalid values (negative prices, invalid enum values) are saved through update queries even though the schema forbids them.
+DESCRIPTION:
+Mongoose runs schema validators automatically on save() and create(), but not on updateOne(), updateMany(), findOneAndUpdate() or findByIdAndUpdate() unless runValidators is enabled.
+POSSIBLE_CAUSES:
+1. Using update queries without runValidators: true.
+2. Custom validators that use "this" as the document, which is not available in update validators.
+DIAGNOSTIC_STEPS:
+1. Try saving the same invalid value with save(): if it fails there but not in updates, update validation is disabled.
+2. Review the options on update calls.
+SOLUTIONS:
+1. Pass runValidators: true on each update query.
+2. Enable globally: mongoose.set('runValidators', true) (Mongoose 6+).
+3. For complex validation, load the document, modify it, then call save().
+INCORRECT_CODE:
+[CODE: javascript]
+// schema: price: { type: Number, min: 0 }
+await Product.updateOne({ _id: id }, { price: -50 }); // saved
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+await Product.updateOne({ _id: id }, { price: -50 }, { runValidators: true });
+// throws ValidationError: Path `price` (-50) is less than minimum allowed value (0).
+[/CODE]
+PREVENTION:
+Enable runValidators globally and validate request data before updating.
+KEYWORDS:
+runValidators, update validators, updateOne validation, findOneAndUpdate validation, schema validation skipped, mongoose.set runValidators
+APPLICABLE_VERSIONS:
+Mongoose 5 through 8. Global runValidators setting in Mongoose 6+.
+SOURCE:
+https://mongoosejs.com/docs/validation.html#update-validators
+==================================================
+ERROR_ID: MONGO_016
+TECHNOLOGY: Mongoose / MongoDB
+CATEGORY: Indexing Issue
+ERROR_NAME: unique: true does not prevent duplicates
+ERROR_MESSAGE:
+No error message at first. Duplicates are inserted; later building the index fails with:
+MongoServerError: E11000 duplicate key error collection: shop.users index: email_1 dup key: { email: "a@example.com" }
+DESCRIPTION:
+In Mongoose, unique: true is not a validator. It only asks Mongoose to create a unique index. If the index was never built (for example because duplicates already exist or autoIndex is disabled), duplicates can be stored.
+POSSIBLE_CAUSES:
+1. Duplicate documents already existed when the index was created, so index creation failed.
+2. autoIndex disabled in production and indexes never created.
+3. unique: true added after the collection already had data.
+DIAGNOSTIC_STEPS:
+1. Check indexes: db.users.getIndexes()
+2. Listen for index errors: User.on('index', (err) => err && console.error(err))
+3. Find duplicates with an aggregation grouping by email and counting.
+SOLUTIONS:
+1. Remove or merge duplicate documents (back up first), then build indexes: await User.syncIndexes() or User.createIndexes().
+2. Create indexes as part of deployment or migration scripts.
+3. Handle E11000 errors in code; checking "exists" before inserting is not safe under concurrency.
+INCORRECT_CODE:
+[CODE: javascript]
+const exists = await User.findOne({ email });
+if (!exists) await User.create({ email }); // race condition without a real unique index
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const userSchema = new mongoose.Schema({ email: { type: String, required: true, unique: true } });
+const User = mongoose.model('User', userSchema);
+await User.createIndexes(); // or run in a migration script
+// insert and catch err.code === 11000
+[/CODE]
+PREVENTION:
+Define indexes from the start, verify them after deployment and rely on unique indexes plus error handling for uniqueness.
+KEYWORDS:
+unique not working, unique is not a validator, duplicates despite unique, createIndexes, syncIndexes, autoIndex, index build failed, E11000
+APPLICABLE_VERSIONS:
+Mongoose 5 through 8; MongoDB all versions.
+SOURCE:
+https://mongoosejs.com/docs/faq.html
+https://mongoosejs.com/docs/guide.html#indexes
+https://www.mongodb.com/docs/manual/core/index-unique/
+==================================================
+ERROR_ID: MONGO_017
+TECHNOLOGY: Mongoose / MongoDB
+CATEGORY: Aggregation Mistake
+ERROR_NAME: $match with string id returns no results in aggregate()
+ERROR_MESSAGE:
+No error message. Symptom: Model.aggregate([{ $match: { userId: req.params.id } }]) returns [], while find({ userId: req.params.id }) works.
+DESCRIPTION:
+Mongoose casts query filters in find() to schema types, but it does not cast aggregation pipeline stages. A string never equals an ObjectId in MongoDB.
+POSSIBLE_CAUSES:
+1. Passing a string id in $match.
+2. Passing date strings instead of Date objects in $match.
+DIAGNOSTIC_STEPS:
+1. Compare the type stored in the database (Compass shows ObjectId('...')) with the type used in $match.
+2. Run the same $match in mongosh with ObjectId('...').
+SOLUTIONS:
+1. Convert explicitly: new mongoose.Types.ObjectId(id) after validating the id.
+2. Convert dates with new Date(value).
+INCORRECT_CODE:
+[CODE: javascript]
+const totals = await Order.aggregate([
+  { $match: { userId: req.params.userId } },
+  { $group: { _id: '$status', total: { $sum: '$amount' } } },
+]);
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const { userId } = req.params;
+if (!mongoose.isValidObjectId(userId)) return res.status(400).json({ error: 'Invalid id' });
+const totals = await Order.aggregate([
+  { $match: { userId: new mongoose.Types.ObjectId(userId), createdAt: { $gte: new Date('2025-01-01') } } },
+  { $group: { _id: '$status', total: { $sum: '$amount' } } },
+]);
+[/CODE]
+PREVENTION:
+Remember that aggregation pipelines are passed to MongoDB without Mongoose casting, and convert types explicitly.
+KEYWORDS:
+aggregate match ObjectId, aggregation returns empty, mongoose aggregate no casting, Types.ObjectId, $match string id, $match date
+APPLICABLE_VERSIONS:
+Mongoose 5 through 8.
+SOURCE:
+https://mongoosejs.com/docs/api/aggregate.html
+https://www.mongodb.com/docs/manual/reference/operator/aggregation/match/
+==================================================
+ERROR_ID: MONGO_018
+TECHNOLOGY: MongoDB
+CATEGORY: Aggregation Mistake
+ERROR_NAME: $lookup returns empty array
+ERROR_MESSAGE:
+No error message. Symptom: the joined field from $lookup is always [].
+DESCRIPTION:
+$lookup performs a left outer join. If the collection name or fields do not match, every document gets an empty array.
+POSSIBLE_CAUSES:
+1. "from" uses the model name ('User') instead of the actual collection name ('users').
+2. localField and foreignField are swapped or misspelled.
+3. Type mismatch: one side stores ObjectId and the other stores a string.
+DIAGNOSTIC_STEPS:
+1. Check the actual collection name: Model.collection.name or show collections.
+2. Check sample documents on both sides for field names and types.
+3. Test the pipeline step by step in Compass Aggregation builder.
+SOLUTIONS:
+1. Use the real collection name in "from".
+2. Correct localField/foreignField.
+3. Convert types with $toObjectId or $toString in a pipeline-style $lookup, or fix stored data types.
+INCORRECT_CODE:
+[CODE: javascript]
+{ $lookup: { from: 'User', localField: '_id', foreignField: 'author', as: 'author' } }
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+await Post.aggregate([
+  { $lookup: { from: 'users', localField: 'author', foreignField: '_id', as: 'author' } },
+  { $unwind: { path: '$author', preserveNullAndEmptyArrays: true } },
+]);
+[/CODE]
+PREVENTION:
+Store references consistently as ObjectId and reference collection names via Model.collection.name.
+KEYWORDS:
+$lookup empty array, lookup not working, from collection name, localField foreignField, ObjectId string mismatch, $unwind, aggregation join
+APPLICABLE_VERSIONS:
+MongoDB 3.2+ ($lookup). Pipeline-style $lookup requires 3.6+; concise syntax with pipeline requires 5.0+.
+SOURCE:
+https://www.mongodb.com/docs/manual/reference/operator/aggregation/lookup/
+https://www.mongodb.com/docs/manual/reference/operator/aggregation/toObjectId/
+==================================================
+ERROR_ID: MONGO_019
+TECHNOLOGY: MongoDB
+CATEGORY: Aggregation Mistake
+ERROR_NAME: $group field must be an accumulator object
+ERROR_MESSAGE:
+MongoServerError: The field 'name' must be an accumulator object
+DESCRIPTION:
+In $group, every field except _id must use an accumulator operator ($sum, $avg, $first, $push, etc.). Listing a plain field is not allowed.
+POSSIBLE_CAUSES:
+1. Trying to keep a field in $group without an accumulator.
+2. Using SQL-like GROUP BY thinking.
+3. Forgetting the $ prefix when referencing fields ('amount' instead of '$amount'), which produces wrong results rather than errors.
+DIAGNOSTIC_STEPS:
+1. Read the field named in the error.
+2. Check each $group field uses an accumulator and field paths start with $.
+SOLUTIONS:
+1. Wrap extra fields in $first or $push.
+2. Add fields to _id if they are grouping keys.
+INCORRECT_CODE:
+[CODE: javascript]
+{ $group: { _id: '$category', name: '$name', total: { $sum: 'price' } } }
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+{ $group: {
+    _id: '$category',
+    sampleName: { $first: '$name' },
+    total: { $sum: '$price' },
+    count: { $sum: 1 },
+} }
+[/CODE]
+PREVENTION:
+Build pipelines incrementally in Compass, and remember that field references in expressions need the $ prefix.
+KEYWORDS:
+must be an accumulator object, $group error, accumulator, $sum, $first, $push, group by mongodb, field path dollar sign
+APPLICABLE_VERSIONS:
+All MongoDB versions supporting the aggregation framework.
+SOURCE:
+https://www.mongodb.com/docs/manual/reference/operator/aggregation/group/
+==================================================
+ERROR_ID: MONGO_020
+TECHNOLOGY: MongoDB
+CATEGORY: Aggregation / Memory Limit
+ERROR_NAME: Sort or group exceeded memory limit
+ERROR_MESSAGE:
+MongoServerError: Executor error during find command :: caused by :: Sort exceeded memory limit of 104857600 bytes, but did not opt in to external sorting.
+MongoServerError: Exceeded memory limit for $group, but didn't allow external sort. Pass allowDiskUse:true to opt in.
+DESCRIPTION:
+A blocking $sort or $group stage needed more than 100 MB of memory and was not allowed to write temporary data to disk.
+POSSIBLE_CAUSES:
+1. Sorting a large collection on a field without an index.
+2. $group over many documents with large accumulated arrays ($push).
+3. Server or tier configured with allowDiskUseByDefault false, or a version before MongoDB 6.0.
+DIAGNOSTIC_STEPS:
+1. Run explain: db.orders.find().sort({ createdAt: -1 }).explain('executionStats') and look for a SORT stage without an index.
+2. Check the MongoDB version: db.version()
+SOLUTIONS:
+1. Create an index that supports the sort: db.orders.createIndex({ createdAt: -1 })
+2. Add a $match stage first to reduce documents, and $project only needed fields.
+3. Allow disk use: Model.aggregate(pipeline).allowDiskUse(true) (slower but avoids the limit, where permitted by the deployment tier).
+4. Paginate with limit.
+INCORRECT_CODE:
+[CODE: javascript]
+await Order.aggregate([{ $sort: { total: -1 } }, { $group: { _id: '$userId', orders: { $push: '$$ROOT' } } }]);
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+await Order.aggregate([
+  { $match: { status: 'paid' } },
+  { $project: { userId: 1, total: 1 } },
+  { $group: { _id: '$userId', spent: { $sum: '$total' } } },
+  { $sort: { spent: -1 } },
+  { $limit: 100 },
+]).allowDiskUse(true);
+[/CODE]
+PREVENTION:
+Index fields used for sorting, filter early in pipelines and avoid accumulating entire documents.
+KEYWORDS:
+Sort exceeded memory limit, 104857600 bytes, allowDiskUse, external sorting, $group memory limit, aggregation memory, index for sort
+APPLICABLE_VERSIONS:
+100 MB stage limit applies to all versions; MongoDB 6.0+ uses allowDiskUseByDefault true on self-managed servers. Atlas shared tiers may restrict disk use.
+SOURCE:
+https://www.mongodb.com/docs/manual/reference/operator/aggregation/sort/
+https://www.mongodb.com/docs/manual/core/aggregation-pipeline-limits/
+==================================================
+ERROR_ID: MONGO_021
+TECHNOLOGY: Mongoose
+CATEGORY: Mongoose Model Configuration / Strict Mode
+ERROR_NAME: Fields silently not saved (strict mode)
+ERROR_MESSAGE:
+No error message. Symptom: a field sent in the request is missing from the saved document.
+DESCRIPTION:
+By default, Mongoose schemas are strict: fields not defined in the schema are ignored when creating or updating documents.
+POSSIBLE_CAUSES:
+1. The field is not defined in the schema, or is misspelled.
+2. The field is defined in a nested object with a different path.
+3. Schema changed but the server was not restarted (old model in memory).
+DIAGNOSTIC_STEPS:
+1. Compare request field names with schema paths.
+2. Temporarily set strict: 'throw' to get an error for unknown fields.
+SOLUTIONS:
+1. Add the field to the schema.
+2. Use strict: 'throw' in development to catch mistakes early.
+3. Use Schema.Types.Mixed or strict: false only for truly dynamic data, and validate it yourself.
+INCORRECT_CODE:
+[CODE: javascript]
+const productSchema = new mongoose.Schema({ name: String, price: Number });
+await Product.create({ name: 'Pen', price: 10, stock: 50 }); // stock is dropped
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const productSchema = new mongoose.Schema(
+  { name: String, price: Number, stock: { type: Number, default: 0 } },
+  { strict: 'throw' }
+);
+[/CODE]
+PREVENTION:
+Keep schemas aligned with API contracts and use strict: 'throw' in development or tests.
+KEYWORDS:
+field not saved, strict mode, strict throw, unknown field ignored, schema missing field, Mixed type, mongoose strict, strictQuery
+APPLICABLE_VERSIONS:
+Mongoose 5 through 8. strictQuery default changed to false in Mongoose 7.
+SOURCE:
+https://mongoosejs.com/docs/guide.html#strict
+https://mongoosejs.com/docs/guide.html#strictQuery
+==================================================
+ERROR_ID: MONGO_022
+TECHNOLOGY: MongoDB / Mongoose
+CATEGORY: Database Connection Error / Configuration
+ERROR_NAME: MongoParseError: Invalid scheme
+ERROR_MESSAGE:
+MongoParseError: Invalid scheme, expected connection string to start with "mongodb://" or "mongodb+srv://"
+MongooseError: The `uri` parameter to `openUri()` must be a string, got "undefined".
+DESCRIPTION:
+The connection string passed to the driver is empty, undefined or malformed.
+POSSIBLE_CAUSES:
+1. Environment variable not loaded (dotenv not configured, wrong variable name, not set on the hosting platform).
+2. Quotes or spaces included in the value.
+3. Using http:// or an Atlas web URL instead of the driver connection string.
+DIAGNOSTIC_STEPS:
+1. Log whether the variable is defined (not its value): console.log(typeof process.env.MONGO_URI)
+2. Check .env syntax: MONGO_URI=mongodb+srv://... with no spaces around =.
+3. Check variable names in hosting platform settings.
+SOLUTIONS:
+1. Load environment variables before connecting and validate the URI.
+2. Copy the driver connection string from Atlas (Connect > Drivers).
+INCORRECT_CODE:
+[CODE: javascript]
+const mongoose = require('mongoose');
+mongoose.connect(process.env.MONGODB_URL); // .env defines MONGO_URI
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+require('dotenv').config();
+const uri = process.env.MONGO_URI;
+if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) {
+  throw new Error('MONGO_URI is missing or invalid');
+}
+await mongoose.connect(uri);
+[/CODE]
+PREVENTION:
+Validate configuration at startup and keep a .env.example file listing the required variable names.
+KEYWORDS:
+MongoParseError, Invalid scheme, expected connection string to start with mongodb, uri must be a string got undefined, openUri, MONGO_URI undefined, dotenv
+APPLICABLE_VERSIONS:
+MongoDB Node.js driver 4+ and Mongoose 6+.
+SOURCE:
+https://www.mongodb.com/docs/manual/reference/connection-string/
+https://mongoosejs.com/docs/connections.html
+==================================================
+ERROR_ID: MONGO_023
+TECHNOLOGY: MongoDB
+CATEGORY: Indexing Issue / Performance
+ERROR_NAME: Slow queries due to collection scan (COLLSCAN)
+ERROR_MESSAGE:
+No error message. Symptoms: queries slow down as data grows, high CPU on the database, Atlas Performance Advisor suggests indexes, explain() shows COLLSCAN.
+DESCRIPTION:
+Without an index matching the query filter and sort, MongoDB scans every document in the collection.
+POSSIBLE_CAUSES:
+1. No index on fields used in filters or sorts.
+2. Compound index field order does not match the query (equality fields, then sort, then range is a common guideline).
+3. Regex queries with a leading wildcard or case-insensitive regex that cannot use indexes efficiently.
+DIAGNOSTIC_STEPS:
+1. Run: db.orders.find({ userId: X, status: 'paid' }).sort({ createdAt: -1 }).explain('executionStats')
+2. Compare totalDocsExamined with nReturned; look for COLLSCAN vs IXSCAN.
+3. Check Atlas Performance Advisor or the profiler.
+SOLUTIONS:
+1. Create appropriate indexes, for example db.orders.createIndex({ userId: 1, status: 1, createdAt: -1 })
+2. In Mongoose, declare indexes in the schema: orderSchema.index({ userId: 1, createdAt: -1 })
+3. Use .lean() and projections to reduce data transfer.
+4. Avoid too many indexes; each index slows writes and uses memory.
+INCORRECT_CODE:
+[CODE: javascript]
+await Order.find({ userId }).sort({ createdAt: -1 }); // no supporting index
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+orderSchema.index({ userId: 1, createdAt: -1 });
+const orders = await Order.find({ userId }).sort({ createdAt: -1 }).limit(20).select('total status createdAt').lean();
+[/CODE]
+PREVENTION:
+Design indexes for the main query patterns, review explain plans during development and monitor slow queries in production.
+KEYWORDS:
+slow query, COLLSCAN, IXSCAN, explain executionStats, missing index, compound index, ESR rule, totalDocsExamined, Performance Advisor, lean
+APPLICABLE_VERSIONS:
+All MongoDB versions; Performance Advisor availability depends on the Atlas tier.
+SOURCE:
+https://www.mongodb.com/docs/manual/reference/method/db.collection.explain/
+https://www.mongodb.com/docs/manual/core/indexes/create-index/
+https://www.mongodb.com/docs/manual/tutorial/equality-sort-range-guideline/
+==================================================
+ERROR_ID: MONGO_024
+TECHNOLOGY: MongoDB / Mongoose / Serverless
+CATEGORY: Database Connection Error / Serverless
+ERROR_NAME: Too many connections from serverless functions
+ERROR_MESSAGE:
+No single error message. Symptoms: Atlas connection count alerts, slow cold starts, intermittent MongoServerSelectionError or MongoNetworkTimeoutError under load.
+DESCRIPTION:
+Serverless platforms (Vercel, AWS Lambda, Netlify) may run many function instances. Calling mongoose.connect() on every request, or not reusing the connection between invocations, opens many connections and can exhaust the cluster connection limit.
+POSSIBLE_CAUSES:
+1. Connecting inside the request handler on every invocation without caching.
+2. Large maxPoolSize multiplied by many function instances.
+3. Never reusing the connection promise across concurrent requests.
+DIAGNOSTIC_STEPS:
+1. Check the Atlas Metrics tab for the connections graph.
+2. Search code for mongoose.connect inside handlers.
+SOLUTIONS:
+1. Cache the connection promise in a module-level (or global) variable so warm invocations reuse it.
+2. Set a small maxPoolSize for serverless (for example 5 to 10).
+3. Create the connection outside the handler function.
+INCORRECT_CODE:
+[CODE: javascript]
+export default async function handler(req, res) {
+  await mongoose.connect(process.env.MONGO_URI); // new connection attempt each request
+  res.json(await Item.find());
+}
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+let cached = global._mongoose || (global._mongoose = { promise: null });
+async function connectDB() {
+  if (!cached.promise) {
+    cached.promise = mongoose.connect(process.env.MONGO_URI, { maxPoolSize: 5 });
+  }
+  return cached.promise;
+}
+export default async function handler(req, res) {
+  await connectDB();
+  res.json(await Item.find().lean());
+}
+[/CODE]
+PREVENTION:
+Use the connection caching pattern in all serverless code and monitor connection counts.
+KEYWORDS:
+serverless mongodb connections, too many connections, connection caching, Vercel mongoose, AWS Lambda mongoose, maxPoolSize, connection limit Atlas
+APPLICABLE_VERSIONS:
+Mongoose 6+ and MongoDB Node.js driver 4+. Connection limits depend on the Atlas tier.
+SOURCE:
+https://mongoosejs.com/docs/lambda.html
+https://www.mongodb.com/docs/atlas/manage-connections-aws-lambda/
+==================================================
+ERROR_ID: MONGO_025
+TECHNOLOGY: Mongoose
+CATEGORY: Query Mistake / Concurrency
+ERROR_NAME: VersionError: No matching document found
+ERROR_MESSAGE:
+VersionError: No matching document found for id "65f1c2a9e4b0a1b2c3d4e5f6" version 0 modifiedPaths "items"
+DESCRIPTION:
+Mongoose uses the __v version key to protect array modifications. If the document was changed (or deleted) in the database after it was loaded, save() finds no document with the expected version and throws.
+POSSIBLE_CAUSES:
+1. Two requests load and save the same document concurrently (for example adding items to a cart).
+2. The document was deleted between findById() and save().
+3. Calling save() multiple times in parallel on the same document instance (ParallelSaveError is a related error).
+DIAGNOSTIC_STEPS:
+1. Check if the error happens under concurrent requests.
+2. Log the document id and verify it still exists.
+SOLUTIONS:
+1. Use atomic update operators instead of load-modify-save: $push, $pull, $inc, $addToSet.
+2. Retry the operation after reloading the document.
+3. Enable optimisticConcurrency: true when you want versioning for all fields and handle VersionError explicitly.
+INCORRECT_CODE:
+[CODE: javascript]
+const cart = await Cart.findById(id);
+cart.items.push(item);
+await cart.save(); // fails if another request saved first
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const cart = await Cart.findByIdAndUpdate(
+  id,
+  { $push: { items: item } },
+  { new: true }
+);
+if (!cart) return res.status(404).json({ error: 'Cart not found' });
+[/CODE]
+PREVENTION:
+Prefer atomic updates for concurrent modifications and avoid parallel save() calls on one document.
+KEYWORDS:
+VersionError, No matching document found for id, __v version key, optimistic concurrency, concurrent save, ParallelSaveError, atomic update, $push
+APPLICABLE_VERSIONS:
+Mongoose 5 through 8.
+SOURCE:
+https://mongoosejs.com/docs/guide.html#versionKey
+https://mongoosejs.com/docs/guide.html#optimisticConcurrency
+https://www.mongodb.com/docs/manual/reference/operator/update/push/
+==================================================

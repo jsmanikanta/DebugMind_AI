@@ -1,0 +1,908 @@
+==================================================
+ERROR_ID: EXPRESS_001
+TECHNOLOGY: Express.js
+CATEGORY: CORS Error
+ERROR_NAME: No 'Access-Control-Allow-Origin' header
+ERROR_MESSAGE:
+Access to fetch at 'http://localhost:5000/api/users' from origin 'http://localhost:5173' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.
+DESCRIPTION:
+The browser blocked the response because the Express server did not send CORS headers allowing the frontend origin. CORS is enforced by the browser, so the same request works in Postman or curl.
+POSSIBLE_CAUSES:
+1. The cors middleware is not installed or not registered.
+2. cors() is registered after the routes.
+3. The allowed origin does not exactly match the frontend origin (protocol, host and port must match).
+4. The server crashed or returned an error page without CORS headers, which appears as a CORS error.
+DIAGNOSTIC_STEPS:
+1. Open browser DevTools > Network, select the request and check the response headers and status code.
+2. Check whether the request works with curl; if it does, the problem is CORS configuration, not the route.
+3. Check server logs for a 500 error that may hide behind the CORS message.
+SOLUTIONS:
+1. Install and register the cors middleware before routes: npm install cors
+2. Allow specific origins instead of every origin in production.
+3. Alternatively, use a development proxy (for example Vite server.proxy) so the browser calls the same origin.
+INCORRECT_CODE:
+[CODE: javascript]
+app.use('/api', routes);
+app.use(cors()); // too late: routes already responded
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const cors = require('cors');
+const allowed = (process.env.CORS_ORIGINS || 'http://localhost:5173').split(',');
+app.use(cors({ origin: allowed }));
+app.use(express.json());
+app.use('/api', routes);
+[/CODE]
+PREVENTION:
+Register cors first, keep allowed origins in environment variables per environment, and remember to add the production frontend URL.
+KEYWORDS:
+CORS error, blocked by CORS policy, No Access-Control-Allow-Origin header, cors middleware, cross-origin request, origin mismatch, localhost 5173, preflight
+APPLICABLE_VERSIONS:
+Express 4 and 5 with the cors package. Applies to all modern browsers.
+SOURCE:
+https://expressjs.com/en/resources/middleware/cors.html
+https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS
+==================================================
+ERROR_ID: EXPRESS_002
+TECHNOLOGY: Express.js
+CATEGORY: CORS Error / Credentials
+ERROR_NAME: Wildcard origin not allowed with credentials
+ERROR_MESSAGE:
+Access to fetch at 'http://localhost:5000/api/me' from origin 'http://localhost:5173' has been blocked by CORS policy: The value of the 'Access-Control-Allow-Origin' header in the response must not be the wildcard '*' when the request's credentials mode is 'include'.
+DESCRIPTION:
+When the frontend sends cookies or authorization with credentials: 'include' (fetch) or withCredentials: true (axios), the server must return the exact origin and Access-Control-Allow-Credentials: true. The wildcard '*' is rejected.
+POSSIBLE_CAUSES:
+1. cors() is used with default settings (origin '*').
+2. credentials: true is missing on the server.
+3. The frontend sends credentials but the server does not expect them.
+DIAGNOSTIC_STEPS:
+1. Check response headers for Access-Control-Allow-Origin and Access-Control-Allow-Credentials.
+2. Check whether the frontend uses credentials: 'include' or withCredentials: true.
+SOLUTIONS:
+1. Configure cors with an explicit origin list and credentials: true.
+2. Make sure cookies also have correct SameSite and Secure attributes (see EXPRESS_015).
+INCORRECT_CODE:
+[CODE: javascript]
+app.use(cors()); // Access-Control-Allow-Origin: *
+// frontend: fetch(url, { credentials: 'include' })
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+app.use(cors({
+  origin: ['http://localhost:5173', 'https://app.example.com'],
+  credentials: true,
+}));
+// frontend (axios): axios.get(url, { withCredentials: true })
+[/CODE]
+PREVENTION:
+Whenever cookies or session-based authentication are used across origins, configure explicit origins and credentials together on the server and client.
+KEYWORDS:
+CORS credentials, wildcard not allowed, credentials mode include, Access-Control-Allow-Credentials, withCredentials, cookies cross origin, CORSNotSupportingCredentials
+APPLICABLE_VERSIONS:
+Express 4 and 5 with the cors package; browser behavior defined by the Fetch standard.
+SOURCE:
+https://expressjs.com/en/resources/middleware/cors.html
+https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS/Errors/CORSNotSupportingCredentials
+==================================================
+ERROR_ID: EXPRESS_003
+TECHNOLOGY: Express.js
+CATEGORY: CORS Error / Preflight
+ERROR_NAME: CORS preflight request fails
+ERROR_MESSAGE:
+Access to XMLHttpRequest at 'http://localhost:5000/api/items' from origin 'http://localhost:3000' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: It does not have HTTP ok status.
+Request header field authorization is not allowed by Access-Control-Allow-Headers in preflight response.
+DESCRIPTION:
+For non-simple requests (PUT, PATCH, DELETE, JSON content type, custom headers such as Authorization), the browser first sends an OPTIONS preflight request. If the server does not answer it with a 2xx status and correct CORS headers, the real request is never sent.
+POSSIBLE_CAUSES:
+1. Authentication middleware rejects the OPTIONS request (401) before cors runs.
+2. Allowed headers or methods do not include Authorization, Content-Type or the used method.
+3. No handler answers OPTIONS (404).
+DIAGNOSTIC_STEPS:
+1. In DevTools Network, enable showing preflight requests and inspect the OPTIONS request status and headers.
+2. Test preflight manually: curl -i -X OPTIONS http://localhost:5000/api/items -H "Origin: http://localhost:3000" -H "Access-Control-Request-Method: PUT"
+SOLUTIONS:
+1. Register cors() before authentication middleware; the cors package answers preflight requests automatically when used with app.use().
+2. Explicitly set allowedHeaders and methods if you restrict them.
+INCORRECT_CODE:
+[CODE: javascript]
+app.use(requireAuth); // returns 401 for OPTIONS
+app.use(cors({ origin: 'http://localhost:3000' }));
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+app.use(cors({
+  origin: 'http://localhost:3000',
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+}));
+app.use(requireAuth);
+[/CODE]
+PREVENTION:
+Keep cors as the first middleware and make authentication skip or never see preflight requests.
+KEYWORDS:
+preflight, OPTIONS request, does not have HTTP ok status, Access-Control-Allow-Headers, authorization header not allowed, Access-Control-Allow-Methods, CORS PUT DELETE
+APPLICABLE_VERSIONS:
+Express 4 and 5 with the cors package.
+SOURCE:
+https://expressjs.com/en/resources/middleware/cors.html
+https://developer.mozilla.org/en-US/docs/Glossary/Preflight_request
+==================================================
+ERROR_ID: EXPRESS_004
+TECHNOLOGY: Express.js
+CATEGORY: Request Body Parsing
+ERROR_NAME: req.body is undefined
+ERROR_MESSAGE:
+TypeError: Cannot destructure property 'email' of 'req.body' as it is undefined.
+(or req.body logs as undefined or {})
+DESCRIPTION:
+Express does not parse request bodies by default. Without body-parsing middleware, req.body is undefined. With a parser that does not match the request Content-Type, req.body stays empty.
+POSSIBLE_CAUSES:
+1. express.json() or express.urlencoded() is not registered.
+2. The parser is registered after the routes.
+3. The client does not send Content-Type: application/json.
+4. The client sends multipart/form-data (file upload), which needs a separate parser such as multer.
+DIAGNOSTIC_STEPS:
+1. Log req.headers['content-type'] and req.body inside the route.
+2. Check middleware order in the app file.
+3. In Postman, choose Body > raw > JSON so the header is set.
+SOLUTIONS:
+1. Register parsers before routes.
+2. Set the correct Content-Type on the client.
+3. Use multer for multipart/form-data.
+INCORRECT_CODE:
+[CODE: javascript]
+app.post('/login', (req, res) => {
+  const { email } = req.body; // undefined
+});
+app.use(express.json());
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.post('/login', (req, res) => {
+  const { email, password } = req.body ?? {};
+  if (!email || !password) return res.status(400).json({ error: 'email and password required' });
+  res.json({ ok: true });
+});
+[/CODE]
+PREVENTION:
+Register body parsers at the top of the app, validate request bodies (for example with zod or express-validator), and set Content-Type in API clients.
+KEYWORDS:
+req.body undefined, express.json, body-parser, Cannot destructure property of req.body, empty body, Content-Type application/json, urlencoded, multer, form-data
+APPLICABLE_VERSIONS:
+express.json() is built in since Express 4.16. In Express 5, req.body is undefined (not {}) when no parser runs.
+SOURCE:
+https://expressjs.com/en/5x/api.html
+https://expressjs.com/en/guide/migrating-5.html
+https://expressjs.com/en/resources/middleware/multer.html
+==================================================
+ERROR_ID: EXPRESS_005
+TECHNOLOGY: Express.js
+CATEGORY: Response Handling
+ERROR_NAME: Cannot set headers after they are sent to the client (ERR_HTTP_HEADERS_SENT)
+ERROR_MESSAGE:
+Error [ERR_HTTP_HEADERS_SENT]: Cannot set headers after they are sent to the client
+DESCRIPTION:
+The route tried to send a second response (res.send, res.json, res.redirect, res.status after sending) for one request. Each request can receive only one response.
+POSSIBLE_CAUSES:
+1. Missing return after sending a response inside an if block.
+2. Calling next() after sending a response.
+3. Sending a response inside a loop or inside both a callback and the outer function.
+4. Error handler trying to respond after a partial response was already sent.
+DIAGNOSTIC_STEPS:
+1. Use the stack trace to find the second res.* call.
+2. Look for res.* calls not followed by return.
+3. In error handlers, check res.headersSent.
+SOLUTIONS:
+1. Use return res.status(...).json(...) to stop the function.
+2. Do not call next() after responding.
+3. In custom error handlers, delegate to next(err) when headers are already sent.
+INCORRECT_CODE:
+[CODE: javascript]
+app.get('/user/:id', async (req, res) => {
+  const user = await User.findById(req.params.id);
+  if (!user) {
+    res.status(404).json({ error: 'Not found' });
+  }
+  res.json(user); // second response
+});
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+app.get('/user/:id', async (req, res) => {
+  const user = await User.findById(req.params.id);
+  if (!user) return res.status(404).json({ error: 'Not found' });
+  return res.json(user);
+});
+[/CODE]
+PREVENTION:
+Always return when sending a response from a branch, and keep one response path per request.
+KEYWORDS:
+ERR_HTTP_HEADERS_SENT, Cannot set headers after they are sent, double response, res.json twice, missing return, headersSent, next after send
+APPLICABLE_VERSIONS:
+All Express versions on Node.js 10+.
+SOURCE:
+https://nodejs.org/api/errors.html#err_http_headers_sent
+https://expressjs.com/en/guide/error-handling.html
+==================================================
+ERROR_ID: EXPRESS_006
+TECHNOLOGY: Express.js
+CATEGORY: Routing Error
+ERROR_NAME: Cannot GET /route (404 Not Found)
+ERROR_MESSAGE:
+Cannot GET /api/users
+(Express default 404 HTML page; also Cannot POST /api/login)
+DESCRIPTION:
+No route matched the request method and path. Express returns its default 404 response.
+POSSIBLE_CAUSES:
+1. HTTP method mismatch (route defined with app.post but request sent as GET).
+2. Router mounted with a prefix that is repeated or missing (app.use('/api/users', router) plus router.get('/api/users')).
+3. Typo, wrong letter case or trailing path differences.
+4. Router file not imported or not mounted.
+5. Request sent to the wrong port or server.
+DIAGNOSTIC_STEPS:
+1. Log incoming requests: app.use((req, res, next) => { console.log(req.method, req.originalUrl); next(); });
+2. Compare the full path: mount prefix + router path.
+3. Confirm the server port in the client URL.
+SOLUTIONS:
+1. Use the correct method or add the missing route.
+2. Define router paths relative to the mount point.
+3. Add a custom JSON 404 handler after all routes.
+INCORRECT_CODE:
+[CODE: javascript]
+// app.js
+app.use('/api/users', userRouter);
+// userRouter.js
+router.get('/api/users', listUsers); // real path becomes /api/users/api/users
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+// userRouter.js
+router.get('/', listUsers);       // GET /api/users
+router.get('/:id', getUser);      // GET /api/users/:id
+// app.js, after all routes
+app.use((req, res) => res.status(404).json({ error: `Route ${req.method} ${req.originalUrl} not found` }));
+[/CODE]
+PREVENTION:
+Keep a clear route structure, write router paths relative to mount points and add request logging (for example morgan) in development.
+KEYWORDS:
+Cannot GET, Cannot POST, 404 not found, route not found, express.Router, app.use prefix, method mismatch, router mount path
+APPLICABLE_VERSIONS:
+Express 4 and 5.
+SOURCE:
+https://expressjs.com/en/guide/routing.html
+https://expressjs.com/en/starter/faq.html
+==================================================
+ERROR_ID: EXPRESS_007
+TECHNOLOGY: Express.js
+CATEGORY: Middleware Configuration
+ERROR_NAME: Middleware order mistakes
+ERROR_MESSAGE:
+No single error message. Symptoms: authentication not applied, req.user undefined, req.body undefined, CORS headers missing or static files blocked by auth.
+DESCRIPTION:
+Express runs middleware and routes in the order they are registered. Middleware registered after a route never runs for requests that the route already answered.
+POSSIBLE_CAUSES:
+1. Auth middleware registered after protected routes.
+2. Body parser or cors registered after routes.
+3. A global auth middleware placed before public routes such as /login.
+4. Middleware passed by calling it (app.use(auth())) when it is not a factory function.
+DIAGNOSTIC_STEPS:
+1. Read the app file top to bottom and list middleware and routes in order.
+2. Add console.log statements in each middleware to see which run.
+3. Check whether the middleware export is a function (req, res, next) or a factory that returns one.
+SOLUTIONS:
+1. Order: security headers and cors, body parsers, logging, public routes, authentication, protected routes, 404 handler, error handler.
+2. Apply auth per router or per route when only some routes are protected.
+INCORRECT_CODE:
+[CODE: javascript]
+app.get('/api/profile', getProfile); // runs without auth
+app.use(requireAuth);
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+app.use(cors({ origin: process.env.CLIENT_URL }));
+app.use(express.json());
+app.use('/api/auth', authRouter);              // public
+app.use('/api/profile', requireAuth, profileRouter); // protected
+app.use(notFoundHandler);
+app.use(errorHandler);
+[/CODE]
+PREVENTION:
+Keep one documented middleware order in the main app file and protect routers explicitly.
+KEYWORDS:
+middleware order, app.use order, auth middleware not running, req.user undefined, middleware sequence, router-level middleware, next function
+APPLICABLE_VERSIONS:
+Express 4 and 5.
+SOURCE:
+https://expressjs.com/en/guide/using-middleware.html
+https://expressjs.com/en/guide/writing-middleware.html
+==================================================
+ERROR_ID: EXPRESS_008
+TECHNOLOGY: Express.js
+CATEGORY: Error-Handling Middleware
+ERROR_NAME: Custom error handler not called
+ERROR_MESSAGE:
+No single error message. Symptom: Express returns its default HTML error page with a stack trace (in development) instead of your JSON error response.
+DESCRIPTION:
+Express identifies error-handling middleware only by its four parameters (err, req, res, next) and runs it only for errors passed to next(err) or thrown synchronously, and only if it is registered after the routes.
+POSSIBLE_CAUSES:
+1. The handler has three parameters instead of four (next omitted).
+2. The handler is registered before the routes.
+3. Errors in async code are not passed to next() (Express 4).
+DIAGNOSTIC_STEPS:
+1. Check the handler signature has exactly four parameters.
+2. Check that it is the last app.use call.
+3. Throw a test error in a route and see whether the handler logs it.
+SOLUTIONS:
+1. Use the four-argument signature even if next is unused.
+2. Register it after all routes and the 404 handler.
+3. Forward async errors with next(err) in Express 4, or upgrade to Express 5.
+INCORRECT_CODE:
+[CODE: javascript]
+app.use((err, req, res) => { // only 3 params: treated as normal middleware
+  res.status(500).json({ error: err.message });
+});
+app.use('/api', routes);
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+app.use('/api', routes);
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const status = err.status || err.statusCode || 500;
+  if (res.headersSent) return next(err);
+  res.status(status).json({ error: status === 500 ? 'Internal Server Error' : err.message });
+});
+[/CODE]
+PREVENTION:
+Create one central error handler module, register it last, and never leak stack traces in production responses.
+KEYWORDS:
+error handling middleware, err req res next, four arguments, error handler not called, default error handler, next(err), Express error page
+APPLICABLE_VERSIONS:
+Express 4 and 5.
+SOURCE:
+https://expressjs.com/en/guide/error-handling.html
+==================================================
+ERROR_ID: EXPRESS_009
+TECHNOLOGY: Express.js
+CATEGORY: Error-Handling / Async
+ERROR_NAME: Async route errors not caught (Express 4)
+ERROR_MESSAGE:
+Request hangs until timeout, or the process crashes with:
+[UnhandledPromiseRejection: ...] { code: 'ERR_UNHANDLED_REJECTION' }
+DESCRIPTION:
+Express 4 does not catch rejected promises returned by async route handlers. The error never reaches the error middleware, so the request hangs or Node.js crashes. Express 5 forwards rejected promises to next(err) automatically.
+POSSIBLE_CAUSES:
+1. async handlers without try/catch in Express 4.
+2. A database call rejects (validation error, connection error).
+DIAGNOSTIC_STEPS:
+1. Check the Express version: npm ls express
+2. Check whether the request hangs and the console shows an unhandled rejection.
+SOLUTIONS:
+1. Upgrade to Express 5, which handles rejected promises from handlers.
+2. In Express 4, wrap handlers with try/catch and call next(err), or use a small wrapper function.
+INCORRECT_CODE:
+[CODE: javascript]
+// Express 4
+app.get('/users', async (req, res) => {
+  const users = await User.find(); // rejection is not caught
+  res.json(users);
+});
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const asyncHandler = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
+
+app.get('/users', asyncHandler(async (req, res) => {
+  res.json(await User.find());
+}));
+[/CODE]
+PREVENTION:
+Use Express 5 for new projects, or a consistent async wrapper in Express 4.
+KEYWORDS:
+async error handling express, unhandled promise rejection express, request hangs, asyncHandler, express-async-handler, Express 5 promises, next(err)
+APPLICABLE_VERSIONS:
+The problem affects Express 4.x. Express 5.0+ forwards rejected promises automatically.
+SOURCE:
+https://expressjs.com/en/guide/error-handling.html
+https://expressjs.com/en/guide/migrating-5.html
+==================================================
+ERROR_ID: EXPRESS_010
+TECHNOLOGY: Express.js
+CATEGORY: Request and Response Handling
+ERROR_NAME: Request hangs (no response, missing next())
+ERROR_MESSAGE:
+No server error. Client symptoms: request pending forever, then net::ERR_EMPTY_RESPONSE, a timeout, or a 504 from a proxy.
+DESCRIPTION:
+A middleware or route neither sent a response nor called next(), so the request remains open.
+POSSIBLE_CAUSES:
+1. Custom middleware forgot to call next().
+2. A code path inside the handler returns without responding (for example an if branch).
+3. A promise never resolves or the database connection is waiting (Mongoose buffering).
+DIAGNOSTIC_STEPS:
+1. Add logging at the start and end of each middleware.
+2. Check every branch of the handler for a res.* call.
+3. Check database connection status.
+SOLUTIONS:
+1. Call next() at the end of middleware that does not respond.
+2. Ensure every code path sends a response or calls next(err).
+3. Add server timeouts and handle database connection failures at startup.
+INCORRECT_CODE:
+[CODE: javascript]
+app.use((req, res, next) => {
+  console.log(req.method, req.url);
+  // missing next()
+});
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+app.use((req, res, next) => {
+  console.log(req.method, req.url);
+  next();
+});
+[/CODE]
+PREVENTION:
+Write middleware with a clear rule: respond or call next, never neither. Use request logging and timeouts in development.
+KEYWORDS:
+request hangs, pending request, missing next, no response, middleware stuck, ERR_EMPTY_RESPONSE, request timeout, express not responding
+APPLICABLE_VERSIONS:
+Express 4 and 5.
+SOURCE:
+https://expressjs.com/en/guide/writing-middleware.html
+https://expressjs.com/en/guide/using-middleware.html
+==================================================
+ERROR_ID: EXPRESS_011
+TECHNOLOGY: Express.js
+CATEGORY: Authentication and JWT
+ERROR_NAME: JsonWebTokenError (invalid signature / jwt malformed)
+ERROR_MESSAGE:
+JsonWebTokenError: invalid signature
+JsonWebTokenError: jwt malformed
+JsonWebTokenError: invalid token
+DESCRIPTION:
+The jsonwebtoken library could not verify the token. "invalid signature" means the token was signed with a different secret or key. "jwt malformed" means the string is not a valid JWT (it should contain three dot-separated parts).
+POSSIBLE_CAUSES:
+1. Different JWT_SECRET used for signing and verifying (different environments, missing env var).
+2. The "Bearer " prefix not removed before verification.
+3. The token is the string "undefined" or "null" stored on the client.
+4. Token signed with RS256 but verified with a shared secret (or the reverse).
+DIAGNOSTIC_STEPS:
+1. Log the token length and the number of dots (never log full tokens in production).
+2. Confirm both services load the same JWT_SECRET.
+3. Decode the header without verifying to check the alg: jwt.decode(token, { complete: true })
+SOLUTIONS:
+1. Load the same secret in all services and validate it at startup.
+2. Extract the token correctly from the Authorization header.
+3. Specify allowed algorithms when verifying.
+INCORRECT_CODE:
+[CODE: javascript]
+const token = req.headers.authorization; // "Bearer eyJ..."
+jwt.verify(token, process.env.JWT_SECRET); // jwt malformed
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+function requireAuth(req, res, next) {
+  const [scheme, token] = (req.headers.authorization || '').split(' ');
+  if (scheme !== 'Bearer' || !token) return res.status(401).json({ error: 'Missing token' });
+  try {
+    req.user = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    next();
+  } catch (err) {
+    return res.status(401).json({ error: 'Invalid token' });
+  }
+}
+[/CODE]
+PREVENTION:
+Centralize token creation and verification, use strong secrets stored in environment variables, and restrict algorithms.
+KEYWORDS:
+JsonWebTokenError, invalid signature, jwt malformed, invalid token, jsonwebtoken verify, Bearer token, JWT_SECRET, Authorization header, 401 Unauthorized
+APPLICABLE_VERSIONS:
+jsonwebtoken 8.x and 9.x. Express version independent.
+SOURCE:
+https://github.com/auth0/node-jsonwebtoken#errors--codes
+https://datatracker.ietf.org/doc/html/rfc7519
+==================================================
+ERROR_ID: EXPRESS_012
+TECHNOLOGY: Express.js
+CATEGORY: Authentication and JWT
+ERROR_NAME: TokenExpiredError: jwt expired
+ERROR_MESSAGE:
+TokenExpiredError: jwt expired
+(err.expiredAt contains the expiry date)
+DESCRIPTION:
+The token's exp claim is in the past. The signature may be valid, but the token is no longer accepted.
+POSSIBLE_CAUSES:
+1. Normal expiry of a short-lived access token.
+2. expiresIn set too short by mistake (for example expiresIn: 60 means 60 seconds, not minutes).
+3. Server clock differences between services.
+4. Client never refreshes tokens.
+DIAGNOSTIC_STEPS:
+1. Check err.name === 'TokenExpiredError' and err.expiredAt.
+2. Decode the token to check iat and exp values.
+3. Compare server clocks if multiple servers verify tokens.
+SOLUTIONS:
+1. Return 401 with a clear code so the client can refresh or log in again.
+2. Implement refresh tokens (stored in httpOnly cookies) to issue new access tokens.
+3. Use explicit duration strings such as expiresIn: '15m'.
+4. Use clockTolerance (a few seconds) only to handle small clock drift.
+INCORRECT_CODE:
+[CODE: javascript]
+const token = jwt.sign({ sub: user.id }, secret, { expiresIn: 60 }); // 60 seconds
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const token = jwt.sign({ sub: user.id }, secret, { expiresIn: '15m' });
+try {
+  req.user = jwt.verify(token, secret);
+} catch (err) {
+  if (err.name === 'TokenExpiredError') {
+    return res.status(401).json({ error: 'Token expired', code: 'TOKEN_EXPIRED' });
+  }
+  return res.status(401).json({ error: 'Invalid token' });
+}
+[/CODE]
+PREVENTION:
+Design token lifetimes deliberately, handle expiry on the client and use a refresh flow.
+KEYWORDS:
+TokenExpiredError, jwt expired, expiresIn, refresh token, expiredAt, token expiry, clockTolerance, 401 token expired
+APPLICABLE_VERSIONS:
+jsonwebtoken 8.x and 9.x.
+SOURCE:
+https://github.com/auth0/node-jsonwebtoken#errors--codes
+https://github.com/auth0/node-jsonwebtoken#jwtsignpayload-secretorprivatekey-options-callback
+==================================================
+ERROR_ID: EXPRESS_013
+TECHNOLOGY: Express.js
+CATEGORY: Authentication and JWT
+ERROR_NAME: jwt must be provided / secretOrPrivateKey must have a value
+ERROR_MESSAGE:
+JsonWebTokenError: jwt must be provided
+Error: secretOrPrivateKey must have a value
+DESCRIPTION:
+"jwt must be provided" means jwt.verify received an empty or undefined token. "secretOrPrivateKey must have a value" means jwt.sign received an undefined secret, usually because the environment variable is not loaded.
+POSSIBLE_CAUSES:
+1. Client did not send the Authorization header or cookie.
+2. Token read from the wrong place (header vs cookie vs query).
+3. JWT_SECRET environment variable is not set or dotenv is loaded too late.
+DIAGNOSTIC_STEPS:
+1. Log whether the header or cookie exists: Boolean(req.headers.authorization), Boolean(req.cookies?.token)
+2. Check Boolean(process.env.JWT_SECRET) at startup.
+3. In the browser Network tab, check that the request actually contains the header or cookie.
+SOLUTIONS:
+1. Return 401 when the token is missing instead of calling verify.
+2. Load environment variables first and validate JWT_SECRET at startup.
+3. Make the client send the token (Authorization: Bearer <token>) or enable credentials for cookies.
+INCORRECT_CODE:
+[CODE: javascript]
+const token = req.cookies.token; // undefined if cookie-parser missing
+jwt.verify(token, process.env.JWT_SECRET);
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set');
+app.use(cookieParser());
+app.use((req, res, next) => {
+  const token = req.cookies?.token;
+  if (!token) return res.status(401).json({ error: 'Authentication required' });
+  next();
+});
+[/CODE]
+PREVENTION:
+Validate required secrets at startup and handle missing credentials before verification.
+KEYWORDS:
+jwt must be provided, secretOrPrivateKey must have a value, missing token, JWT_SECRET undefined, authorization header missing, cookie token undefined
+APPLICABLE_VERSIONS:
+jsonwebtoken 8.x and 9.x.
+SOURCE:
+https://github.com/auth0/node-jsonwebtoken#errors--codes
+https://nodejs.org/api/process.html#processenv
+==================================================
+ERROR_ID: EXPRESS_014
+TECHNOLOGY: Express.js
+CATEGORY: Cookie Handling
+ERROR_NAME: req.cookies is undefined
+ERROR_MESSAGE:
+TypeError: Cannot read properties of undefined (reading 'token')
+DESCRIPTION:
+Express does not parse the Cookie header by default. req.cookies is created by the cookie-parser middleware.
+POSSIBLE_CAUSES:
+1. cookie-parser is not installed or registered.
+2. cookie-parser registered after the route.
+3. Signed cookies read from req.cookies instead of req.signedCookies.
+DIAGNOSTIC_STEPS:
+1. Log req.headers.cookie to confirm the browser sends cookies.
+2. Check that app.use(cookieParser()) comes before routes.
+SOLUTIONS:
+1. npm install cookie-parser and register it early.
+2. Use req.signedCookies for cookies set with { signed: true } and pass a secret to cookieParser.
+INCORRECT_CODE:
+[CODE: javascript]
+app.get('/me', (req, res) => {
+  const token = req.cookies.token; // req.cookies undefined
+});
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+const cookieParser = require('cookie-parser');
+app.use(cookieParser(process.env.COOKIE_SECRET));
+app.get('/me', (req, res) => {
+  const token = req.cookies.token;
+  if (!token) return res.status(401).json({ error: 'Not logged in' });
+  res.json({ ok: true });
+});
+[/CODE]
+PREVENTION:
+Register cookie-parser with other parsers at startup and use a secret for signed cookies.
+KEYWORDS:
+req.cookies undefined, cookie-parser, read cookies express, signedCookies, Cookie header, cannot read token
+APPLICABLE_VERSIONS:
+Express 4 and 5 with cookie-parser.
+SOURCE:
+https://expressjs.com/en/resources/middleware/cookie-parser.html
+https://expressjs.com/en/5x/api.html
+==================================================
+ERROR_ID: EXPRESS_015
+TECHNOLOGY: Express.js
+CATEGORY: Cookie Handling / Cross-Site
+ERROR_NAME: Cookie not set or not sent cross-site (SameSite, Secure)
+ERROR_MESSAGE:
+Browser DevTools warning (representative): This attempt to set a cookie via a Set-Cookie header was blocked because it had the "SameSite=Lax" attribute but came from a cross-site response.
+DESCRIPTION:
+Browsers default cookies to SameSite=Lax. When frontend and backend are on different sites (for example app.vercel.app and api.onrender.com), cookies must use SameSite=None and Secure, and the request must include credentials.
+POSSIBLE_CAUSES:
+1. Cookie set without sameSite: 'none' for cross-site requests.
+2. sameSite: 'none' used without secure: true (rejected by browsers).
+3. Frontend request missing credentials: 'include' or withCredentials.
+4. Behind a proxy (Vercel, Render, Nginx), Express does not know the request is HTTPS, so secure cookies may not be sent; trust proxy is not set.
+DIAGNOSTIC_STEPS:
+1. DevTools > Network > response > Cookies: look for blocked cookie warnings.
+2. DevTools > Application > Cookies: check whether the cookie exists.
+3. Check the frontend request credentials setting and CORS credentials: true.
+SOLUTIONS:
+1. Set cookies with httpOnly, secure and sameSite appropriate for the deployment.
+2. Set app.set('trust proxy', 1) when running behind one proxy.
+3. Prefer serving frontend and API under the same site (for example a rewrite/proxy) to avoid third-party cookie restrictions.
+INCORRECT_CODE:
+[CODE: javascript]
+res.cookie('token', token, { httpOnly: true }); // Lax by default: not sent cross-site
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+app.set('trust proxy', 1);
+const isProd = process.env.NODE_ENV === 'production';
+res.cookie('token', token, {
+  httpOnly: true,
+  secure: isProd,
+  sameSite: isProd ? 'none' : 'lax',
+  maxAge: 15 * 60 * 1000,
+});
+[/CODE]
+PREVENTION:
+Plan the domain layout early, use same-site deployment where possible and test cookie behavior in production-like HTTPS environments.
+KEYWORDS:
+cookie not set, SameSite None, Secure cookie, cross-site cookie, cookie blocked, withCredentials, trust proxy, httpOnly cookie, third-party cookies
+APPLICABLE_VERSIONS:
+Express 4 and 5. Browser SameSite defaults apply to current Chrome, Edge and Firefox; some browsers block third-party cookies entirely.
+SOURCE:
+https://expressjs.com/en/5x/api.html
+https://expressjs.com/en/guide/behind-proxies.html
+https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie
+==================================================
+ERROR_ID: EXPRESS_016
+TECHNOLOGY: Express.js
+CATEGORY: Request Body Parsing
+ERROR_NAME: PayloadTooLargeError: request entity too large
+ERROR_MESSAGE:
+PayloadTooLargeError: request entity too large
+(HTTP 413)
+DESCRIPTION:
+The request body is larger than the limit configured in the body parser. express.json() and express.urlencoded() default to a 100kb limit.
+POSSIBLE_CAUSES:
+1. Sending large JSON (for example base64 images) to an endpoint using default limits.
+2. Uploading files as JSON instead of multipart/form-data.
+3. A reverse proxy or hosting platform has its own body limit.
+DIAGNOSTIC_STEPS:
+1. Check the request size in DevTools (Content-Length header).
+2. Check the limit option on express.json().
+3. Check proxy and platform limits (Nginx client_max_body_size, serverless platform limits).
+SOLUTIONS:
+1. Increase the limit carefully for routes that need it: express.json({ limit: '1mb' }).
+2. Upload files with multipart/form-data using multer, or upload directly to object storage with signed URLs.
+3. Keep global limits small to reduce denial-of-service risk.
+INCORRECT_CODE:
+[CODE: javascript]
+app.use(express.json()); // 100kb default; base64 image of 2 MB fails
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+app.use(express.json({ limit: '100kb' }));
+app.post('/api/import', express.json({ limit: '2mb' }), importHandler);
+// files: const upload = multer({ limits: { fileSize: 5 * 1024 * 1024 } });
+[/CODE]
+PREVENTION:
+Avoid base64 file uploads in JSON, set per-route limits and document maximum payload sizes.
+KEYWORDS:
+PayloadTooLargeError, request entity too large, 413, body limit, express.json limit, base64 upload, multer, client_max_body_size
+APPLICABLE_VERSIONS:
+Express 4.16+ and 5 (built-in parsers based on body-parser).
+SOURCE:
+https://expressjs.com/en/5x/api.html
+https://github.com/expressjs/body-parser#errors
+==================================================
+ERROR_ID: EXPRESS_017
+TECHNOLOGY: Express.js
+CATEGORY: Request Body Parsing
+ERROR_NAME: Invalid JSON body (SyntaxError from body parser)
+ERROR_MESSAGE:
+SyntaxError: Unexpected token ' in JSON at position 1
+(Newer Node.js: SyntaxError: Expected property name or '}' in JSON at position 1)
+Response: 400 Bad Request with an HTML error page
+DESCRIPTION:
+The client sent Content-Type: application/json, but the body is not valid JSON. express.json() raises a SyntaxError with status 400 and type 'entity.parse.failed'.
+POSSIBLE_CAUSES:
+1. Single quotes, trailing commas or comments in JSON.
+2. Sending a JavaScript object without JSON.stringify in fetch.
+3. Sending an empty body with a JSON content type.
+DIAGNOSTIC_STEPS:
+1. Check the raw request payload in DevTools or Postman.
+2. Validate the JSON in a validator or with JSON.parse.
+3. Check err.type === 'entity.parse.failed' in the error handler.
+SOLUTIONS:
+1. Fix the client: body: JSON.stringify(data) with the JSON header.
+2. Handle parse errors in the error middleware and return a clean JSON 400 response.
+INCORRECT_CODE:
+[CODE: javascript]
+fetch('/api/items', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: { name: 'pen' }, // sends "[object Object]"
+});
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+// client
+fetch('/api/items', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name: 'pen' }),
+});
+// server error handler
+app.use((err, req, res, next) => {
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' });
+  next(err);
+});
+[/CODE]
+PREVENTION:
+Use JSON.stringify or an HTTP client like axios that serializes automatically, and return JSON errors for parse failures.
+KEYWORDS:
+invalid JSON body, entity.parse.failed, SyntaxError Unexpected token in JSON, 400 Bad Request, body-parser error, JSON.stringify, object Object
+APPLICABLE_VERSIONS:
+Express 4.16+ and 5. Message text depends on the Node.js/V8 version.
+SOURCE:
+https://github.com/expressjs/body-parser#errors
+https://expressjs.com/en/guide/error-handling.html
+==================================================
+ERROR_ID: EXPRESS_018
+TECHNOLOGY: Express.js
+CATEGORY: HTTP Status Errors
+ERROR_NAME: Incorrect HTTP status codes
+ERROR_MESSAGE:
+No error message. Symptoms: frontend shows success for failed operations, fetch does not reach the catch block, or monitoring does not detect failures.
+DESCRIPTION:
+APIs that return 200 OK for errors, or use wrong codes, confuse clients. fetch() only rejects on network failure, so clients rely on status codes (res.ok) to detect errors.
+POSSIBLE_CAUSES:
+1. Sending res.json({ error: '...' }) without res.status().
+2. Calling res.status(404) without sending a body (the response never ends).
+3. Using 500 for client mistakes or 401 vs 403 incorrectly.
+DIAGNOSTIC_STEPS:
+1. Inspect status codes in DevTools Network or with curl -i.
+2. Review error branches in each route.
+SOLUTIONS:
+1. Use conventional status codes: 200 OK, 201 Created, 204 No Content, 400 Bad Request (invalid input), 401 Unauthorized (not authenticated), 403 Forbidden (authenticated but not allowed), 404 Not Found, 409 Conflict (duplicate), 422 Unprocessable Content (semantic validation), 500 Internal Server Error.
+2. Always chain status with a body or use res.sendStatus().
+INCORRECT_CODE:
+[CODE: javascript]
+if (!user) return res.json({ error: 'not found' }); // 200 OK
+res.status(201); // response never sent
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+if (!user) return res.status(404).json({ error: 'User not found' });
+const created = await User.create(req.body);
+return res.status(201).json(created);
+// no body: return res.sendStatus(204);
+[/CODE]
+PREVENTION:
+Document the API status code contract, use a shared error class with status, and check res.ok in frontend code.
+KEYWORDS:
+HTTP status code, res.status, 200 for errors, 401 vs 403, 404, 409 conflict, 422, sendStatus, response never ends, REST API status
+APPLICABLE_VERSIONS:
+Express 4 and 5. In Express 5, res.status() rejects invalid codes (outside 100-999) with an error.
+SOURCE:
+https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status
+https://expressjs.com/en/5x/api.html
+==================================================
+ERROR_ID: EXPRESS_019
+TECHNOLOGY: Express.js
+CATEGORY: Routing Error
+ERROR_NAME: Route order: dynamic parameter route shadows static route
+ERROR_MESSAGE:
+CastError: Cast to ObjectId failed for value "me" (type string) at path "_id" for model "User"
+(Representative symptom: GET /users/me is handled by the /users/:id route.)
+DESCRIPTION:
+Express matches routes in registration order. A parameter route such as /users/:id matches any segment, including "me" or "search", if it is registered first.
+POSSIBLE_CAUSES:
+1. Static routes (/users/me, /users/search) defined after /users/:id.
+2. Missing validation of route parameters.
+DIAGNOSTIC_STEPS:
+1. Log req.params in the parameter route to see unexpected values.
+2. Review route definition order in the router file.
+SOLUTIONS:
+1. Register specific static routes before parameter routes.
+2. Validate parameters (for example check ObjectId format) and return 400 for invalid values.
+INCORRECT_CODE:
+[CODE: javascript]
+router.get('/:id', getUserById);
+router.get('/me', getCurrentUser); // never reached
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+router.get('/me', requireAuth, getCurrentUser);
+router.get('/:id', (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ error: 'Invalid id' });
+  }
+  next();
+}, getUserById);
+[/CODE]
+PREVENTION:
+Group routes with static paths first, validate route parameters and add tests for each endpoint.
+KEYWORDS:
+route order, route shadowing, /users/:id matches /users/me, req.params, express route priority, CastError me, static before dynamic routes
+APPLICABLE_VERSIONS:
+Express 4 and 5.
+SOURCE:
+https://expressjs.com/en/guide/routing.html#route-parameters
+https://mongoosejs.com/docs/api/mongoose.html#Mongoose.prototype.isValidObjectId()
+==================================================
+ERROR_ID: EXPRESS_020
+TECHNOLOGY: Express.js
+CATEGORY: API Configuration / Express 5 Migration
+ERROR_NAME: path-to-regexp Missing parameter name (wildcard routes in Express 5)
+ERROR_MESSAGE:
+TypeError: Missing parameter name at index 1: *; visit https://git.new/pathToRegexpError for info
+DESCRIPTION:
+Express 5 uses path-to-regexp v8, which changed route syntax. A bare "*" wildcard, optional "?" parameters and inline regular expressions in strings are no longer valid, so the app crashes at startup.
+POSSIBLE_CAUSES:
+1. Catch-all route app.get('*', ...) copied from Express 4 code (common for SPA fallbacks).
+2. Optional parameter syntax '/:file?'.
+3. Regex characters inside route strings.
+DIAGNOSTIC_STEPS:
+1. Check the Express version: npm ls express
+2. Search routes for '*', '?' and parentheses in path strings.
+SOLUTIONS:
+1. Use a named wildcard: '/*splat' (matches one or more segments) or '/{*splat}' (also matches the root path).
+2. Use braces for optional parts: '/:file{.:ext}'.
+3. Use app.use() without a path for a final fallback handler.
+INCORRECT_CODE:
+[CODE: javascript]
+app.get('*', (req, res) => res.sendFile(indexHtml)); // Express 5 crash
+[/CODE]
+CORRECT_CODE:
+[CODE: javascript]
+app.get('/{*splat}', (req, res) => res.sendFile(indexHtml));
+// or as a final middleware:
+// app.use((req, res) => res.sendFile(indexHtml));
+[/CODE]
+PREVENTION:
+Read the Express 5 migration guide before upgrading, and pin the Express major version in package.json.
+KEYWORDS:
+Missing parameter name, path-to-regexp, pathToRegexpError, Express 5 wildcard, app.get star, catch-all route, splat, optional parameter, Express 5 migration
+APPLICABLE_VERSIONS:
+Express 5.0+ (path-to-regexp 8). Express 4 still accepts '*'.
+SOURCE:
+https://expressjs.com/en/guide/migrating-5.html
+https://github.com/pillarjs/path-to-regexp#errors
+==================================================

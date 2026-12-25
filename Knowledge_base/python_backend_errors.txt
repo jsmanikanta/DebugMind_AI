@@ -1,0 +1,1151 @@
+==================================================
+ERROR_ID: PYTHON_001
+TECHNOLOGY: Python
+CATEGORY: Module and Dependency Error
+ERROR_NAME: ModuleNotFoundError: No module named 'X'
+ERROR_MESSAGE:
+ModuleNotFoundError: No module named 'fastapi'
+DESCRIPTION:
+The Python interpreter running the code cannot find the package. Most often the package was installed into a different interpreter or virtual environment than the one being used.
+POSSIBLE_CAUSES:
+1. Package not installed.
+2. Virtual environment not activated, so pip installed globally but python runs from the venv (or the reverse).
+3. The IDE (VS Code, PyCharm) uses a different interpreter than the terminal.
+4. Package name differs from import name (pip install python-dotenv, import dotenv; pip install PyJWT, import jwt).
+DIAGNOSTIC_STEPS:
+1. Check which interpreter runs:
+   Windows: where python   and   python -c "import sys; print(sys.executable)"
+   Linux/macOS: which python3   and   python3 -c "import sys; print(sys.executable)"
+2. Check installed packages for that interpreter: python -m pip show fastapi
+3. In VS Code, check "Python: Select Interpreter".
+SOLUTIONS:
+1. Activate the venv, then install using the same interpreter: python -m pip install fastapi
+2. Install all dependencies from the requirements file: python -m pip install -r requirements.txt
+3. Select the venv interpreter in the IDE.
+4. Use the correct distribution name for pip.
+INCORRECT_CODE:
+[CODE: bash]
+pip install fastapi        # may install into a different Python
+python main.py
+[/CODE]
+CORRECT_CODE:
+[CODE: bash]
+# Linux/macOS
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install -r requirements.txt
+# Windows PowerShell
+python -m venv .venv; .\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+[/CODE]
+PREVENTION:
+Use one virtual environment per project, always run python -m pip, and pin dependencies in requirements.txt or pyproject.toml.
+KEYWORDS:
+ModuleNotFoundError, No module named, pip install, virtual environment not activated, wrong interpreter, sys.executable, python -m pip, requirements.txt, import name vs package name
+APPLICABLE_VERSIONS:
+Python 3.6+ (ModuleNotFoundError). Commands vary by operating system.
+SOURCE:
+https://docs.python.org/3/library/exceptions.html#ModuleNotFoundError
+https://packaging.python.org/en/latest/guides/installing-using-pip-and-virtual-environments/
+==================================================
+ERROR_ID: PYTHON_002
+TECHNOLOGY: Python
+CATEGORY: Module and Dependency Error
+ERROR_NAME: attempted relative import with no known parent package
+ERROR_MESSAGE:
+ImportError: attempted relative import with no known parent package
+DESCRIPTION:
+A file uses relative imports (from .models import User) but was executed directly as a script, so Python does not know which package it belongs to.
+POSSIBLE_CAUSES:
+1. Running python app/main.py instead of running it as a module.
+2. Starting Uvicorn from the wrong directory.
+3. Missing package structure (no parent package recognized).
+DIAGNOSTIC_STEPS:
+1. Check how the program is started (command line, IDE run configuration).
+2. Print __package__ and __name__ inside the file.
+3. Confirm the current working directory is the project root.
+SOLUTIONS:
+1. Run as a module from the project root: python -m app.main
+2. For Uvicorn: uvicorn app.main:app --reload (run from the project root).
+3. Or use absolute imports: from app.models import User.
+4. Add __init__.py files to make package structure explicit.
+INCORRECT_CODE:
+[CODE: python]
+# project/app/main.py
+from .models import User   # fails with: python app/main.py
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+# project/app/main.py
+from app.models import User
+# run from project/:  python -m app.main   or   uvicorn app.main:app --reload
+[/CODE]
+PREVENTION:
+Use a clear package layout, run code as modules from the project root and prefer absolute imports.
+KEYWORDS:
+attempted relative import with no known parent package, relative import error, python -m, __init__.py, package structure, ImportError, uvicorn app.main:app
+APPLICABLE_VERSIONS:
+Python 3.x.
+SOURCE:
+https://docs.python.org/3/tutorial/modules.html#intra-package-references
+https://docs.python.org/3/using/cmdline.html#cmdoption-m
+==================================================
+ERROR_ID: PYTHON_003
+TECHNOLOGY: Python
+CATEGORY: Module and Dependency Error
+ERROR_NAME: Circular import (partially initialized module)
+ERROR_MESSAGE:
+ImportError: cannot import name 'User' from partially initialized module 'app.models' (most likely due to a circular import) (/project/app/models.py)
+DESCRIPTION:
+Two or more modules import each other at the top level. When the first module is only partially loaded, the second tries to import a name that does not exist yet.
+POSSIBLE_CAUSES:
+1. models.py imports database.py while database.py imports models.py.
+2. Routers importing main.py to access the app object.
+3. A local file named like a library (for example fastapi.py or random.py) shadowing the real package.
+DIAGNOSTIC_STEPS:
+1. Read the traceback; it shows the import chain.
+2. Check for project files that share names with installed packages.
+SOLUTIONS:
+1. Move shared objects (Base, engine, settings) into a separate module that imports nothing from the others.
+2. Import inside functions when a dependency is only needed at runtime.
+3. Use FastAPI APIRouter in route modules instead of importing the app.
+4. Rename files that shadow libraries and delete stale __pycache__ folders.
+INCORRECT_CODE:
+[CODE: python]
+# main.py
+from routes import router
+app = FastAPI()
+# routes.py
+from main import app   # circular
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+# routes.py
+from fastapi import APIRouter
+router = APIRouter()
+@router.get("/health")
+def health():
+    return {"ok": True}
+# main.py
+from fastapi import FastAPI
+from routes import router
+app = FastAPI()
+app.include_router(router)
+[/CODE]
+PREVENTION:
+Design a one-direction dependency structure (config -> db -> models -> services -> routes -> main).
+KEYWORDS:
+circular import, partially initialized module, cannot import name, ImportError, module shadowing, APIRouter, import cycle
+APPLICABLE_VERSIONS:
+Python 3.x; the "most likely due to a circular import" hint appears in Python 3.8+.
+SOURCE:
+https://docs.python.org/3/reference/import.html
+https://fastapi.tiangolo.com/tutorial/bigger-applications/
+==================================================
+ERROR_ID: PYTHON_004
+TECHNOLOGY: Python (Windows)
+CATEGORY: Virtual Environment Issue
+ERROR_NAME: Activate.ps1 cannot be loaded (running scripts is disabled)
+ERROR_MESSAGE:
+.\.venv\Scripts\Activate.ps1 : File C:\project\.venv\Scripts\Activate.ps1 cannot be loaded because running scripts is disabled on this system. For more information, see about_Execution_Policies.
+DESCRIPTION:
+Windows PowerShell's execution policy blocks running the venv activation script.
+POSSIBLE_CAUSES:
+1. The default execution policy on Windows client machines is Restricted.
+2. Group policy set by an organization.
+DIAGNOSTIC_STEPS:
+1. Check policies: Get-ExecutionPolicy -List
+SOLUTIONS:
+1. Allow local scripts for the current user (does not require administrator rights):
+   Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+   RemoteSigned allows local scripts but requires downloaded scripts to be signed.
+2. Or allow scripts only for the current PowerShell session (temporary, safest):
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+3. Or use Command Prompt: .venv\Scripts\activate.bat
+4. Or skip activation and call the venv interpreter directly: .\.venv\Scripts\python.exe -m uvicorn main:app
+5. Do not set Unrestricted or Bypass at LocalMachine scope; it lowers security for all users.
+INCORRECT_CODE:
+Not Applicable
+CORRECT_CODE:
+[CODE: powershell]
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+[/CODE]
+PREVENTION:
+Use the CurrentUser RemoteSigned policy once on development machines, or configure the IDE to activate the venv automatically.
+KEYWORDS:
+running scripts is disabled on this system, Activate.ps1 cannot be loaded, execution policy, Set-ExecutionPolicy, RemoteSigned, venv activate Windows, PowerShell
+APPLICABLE_VERSIONS:
+Windows PowerShell 5.1 and PowerShell 7 on Windows.
+SOURCE:
+https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies
+https://docs.python.org/3/library/venv.html#how-venvs-work
+==================================================
+ERROR_ID: PYTHON_005
+TECHNOLOGY: Python (Linux/macOS)
+CATEGORY: Virtual Environment Issue
+ERROR_NAME: error: externally-managed-environment
+ERROR_MESSAGE:
+error: externally-managed-environment
+× This environment is externally managed
+╰─> To install Python packages system-wide, try apt install python3-xyz, where xyz is the package you are trying to install.
+DESCRIPTION:
+Newer Linux distributions (Debian 12+, Ubuntu 23.04+) and Homebrew Python mark the system Python as externally managed (PEP 668), so pip refuses to install packages into it.
+POSSIBLE_CAUSES:
+1. Running pip install outside a virtual environment on such systems.
+DIAGNOSTIC_STEPS:
+1. Check whether a virtual environment is active: echo $VIRTUAL_ENV
+2. Check which pip runs: which pip
+SOLUTIONS:
+1. Create and use a virtual environment (recommended):
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install fastapi uvicorn
+2. For command-line tools, use pipx: pipx install black
+3. Avoid --break-system-packages; it can break operating system tools that depend on system Python packages.
+INCORRECT_CODE:
+[CODE: bash]
+sudo pip install fastapi   # modifies system Python, blocked by PEP 668
+[/CODE]
+CORRECT_CODE:
+[CODE: bash]
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install fastapi "uvicorn[standard]"
+[/CODE]
+PREVENTION:
+Always use virtual environments for projects and pipx for global tools.
+KEYWORDS:
+externally-managed-environment, PEP 668, pip install blocked, break-system-packages, Debian Ubuntu pip error, pipx, virtual environment
+APPLICABLE_VERSIONS:
+Linux distributions and Python builds that implement PEP 668 (for example Debian 12, Ubuntu 23.04+, Homebrew Python); pip 23.0+.
+SOURCE:
+https://peps.python.org/pep-0668/
+https://packaging.python.org/en/latest/specifications/externally-managed-environments/
+==================================================
+ERROR_ID: PYTHON_006
+TECHNOLOGY: Python / Uvicorn / FastAPI
+CATEGORY: Uvicorn Startup Error
+ERROR_NAME: Error loading ASGI app. Could not import module
+ERROR_MESSAGE:
+ERROR:    Error loading ASGI app. Could not import module "main".
+DESCRIPTION:
+Uvicorn could not import the module given in the "module:attribute" argument.
+POSSIBLE_CAUSES:
+1. Uvicorn started from a directory that does not contain main.py.
+2. The app is inside a package (app/main.py) but started as main:app.
+3. Wrong file name or typo.
+DIAGNOSTIC_STEPS:
+1. Check the current directory (Windows: dir, Linux: ls) for main.py.
+2. Check the project structure and the dotted module path.
+SOLUTIONS:
+1. Run from the folder containing main.py: uvicorn main:app --reload
+2. Use the dotted path for packages: uvicorn app.main:app --reload
+3. Use --app-dir to set the import directory: uvicorn main:app --app-dir src
+INCORRECT_CODE:
+[CODE: bash]
+# structure: project/app/main.py ; current folder: project/
+uvicorn main:app --reload
+[/CODE]
+CORRECT_CODE:
+[CODE: bash]
+uvicorn app.main:app --reload
+[/CODE]
+PREVENTION:
+Document the start command in README and in scripts, and keep it consistent with the project layout.
+KEYWORDS:
+Error loading ASGI app, Could not import module, uvicorn main:app, app-dir, module path, uvicorn startup error, FastAPI run
+APPLICABLE_VERSIONS:
+Uvicorn 0.x (current releases).
+SOURCE:
+https://uvicorn.dev/settings/
+https://fastapi.tiangolo.com/deployment/manually/
+==================================================
+ERROR_ID: PYTHON_007
+TECHNOLOGY: Python / Uvicorn / FastAPI
+CATEGORY: Uvicorn Startup Error
+ERROR_NAME: Error loading ASGI app. Attribute not found in module
+ERROR_MESSAGE:
+ERROR:    Error loading ASGI app. Attribute "app" not found in module "main".
+DESCRIPTION:
+Uvicorn imported the module successfully, but no variable with the given name exists in it.
+POSSIBLE_CAUSES:
+1. The FastAPI instance has another name (application = FastAPI()) or is created inside a function.
+2. The instance is created only under if __name__ == "__main__":.
+3. Typo in the command.
+DIAGNOSTIC_STEPS:
+1. Open the module and find the variable holding FastAPI() or the ASGI app.
+2. Check whether it is defined at module level.
+SOLUTIONS:
+1. Use the correct attribute name: uvicorn main:application
+2. Define the app at module level.
+3. For an app factory function, use: uvicorn main:create_app --factory
+INCORRECT_CODE:
+[CODE: python]
+from fastapi import FastAPI
+def create_app():
+    app = FastAPI()
+    return app
+# uvicorn main:app  -> Attribute "app" not found
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from fastapi import FastAPI
+app = FastAPI()
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+# uvicorn main:app --reload
+[/CODE]
+PREVENTION:
+Name the ASGI instance app by convention and define it at module level.
+KEYWORDS:
+Attribute app not found in module, Error loading ASGI app, uvicorn factory, FastAPI instance name, module level app
+APPLICABLE_VERSIONS:
+Uvicorn 0.x; --factory available in Uvicorn 0.14+.
+SOURCE:
+https://uvicorn.dev/settings/#application
+https://fastapi.tiangolo.com/tutorial/first-steps/
+==================================================
+ERROR_ID: PYTHON_008
+TECHNOLOGY: Python / Uvicorn
+CATEGORY: Uvicorn Startup Error / Port Conflict
+ERROR_NAME: Address already in use (Errno 98 / WinError 10048)
+ERROR_MESSAGE:
+Linux: ERROR:    [Errno 98] error while attempting to bind on address ('127.0.0.1', 8000): address already in use
+Windows: ERROR:    [WinError 10048] Only one usage of each socket address (protocol/network address/port) is normally permitted
+DESCRIPTION:
+Another process is already listening on the port Uvicorn (or Flask) tries to use.
+POSSIBLE_CAUSES:
+1. A previous server instance still running (including a --reload reloader process).
+2. Another application on the same port.
+DIAGNOSTIC_STEPS:
+1. Windows: netstat -ano | findstr :8000   (last column is the PID)
+2. Linux/macOS: lsof -i :8000   or   ss -ltnp | grep 8000
+SOLUTIONS:
+1. Stop the process gracefully: Windows taskkill /PID <pid> (add /F only if needed); Linux kill <pid> (kill -9 only as a last resort because the process cannot clean up).
+2. Start on another port: uvicorn main:app --port 8001
+3. Stop servers with Ctrl+C instead of closing terminal windows.
+INCORRECT_CODE:
+Not Applicable
+CORRECT_CODE:
+[CODE: bash]
+uvicorn main:app --reload --host 127.0.0.1 --port 8001
+[/CODE]
+PREVENTION:
+Use configurable ports (environment variable PORT) and stop servers cleanly.
+KEYWORDS:
+Errno 98, address already in use, WinError 10048, port 8000 in use, uvicorn bind error, netstat, lsof, taskkill
+APPLICABLE_VERSIONS:
+All Uvicorn, Flask and Python socket servers; messages depend on the operating system.
+SOURCE:
+https://uvicorn.dev/settings/#socket-binding
+https://docs.python.org/3/library/errno.html
+==================================================
+ERROR_ID: PYTHON_009
+TECHNOLOGY: FastAPI
+CATEGORY: API Request Validation
+ERROR_NAME: 422 Unprocessable Entity (RequestValidationError)
+ERROR_MESSAGE:
+{"detail":[{"type":"missing","loc":["body","email"],"msg":"Field required","input":{"name":"Asha"}}]}
+DESCRIPTION:
+FastAPI validated the request (path, query, headers, body) with Pydantic and the data did not match the declared types, so it returned HTTP 422 with details.
+POSSIBLE_CAUSES:
+1. Missing required fields or wrong types in the JSON body.
+2. Client sends form data or query parameters while the endpoint expects a JSON body (or the reverse).
+3. A function parameter that is not a Pydantic model is treated as a query parameter, not body.
+4. Content-Type: application/json missing.
+DIAGNOSTIC_STEPS:
+1. Read "loc" to see where the problem is (body, query, path) and "msg" for the reason.
+2. Test the endpoint in the automatic docs at /docs.
+3. Compare the request payload with the model.
+SOLUTIONS:
+1. Fix the client payload to match the model.
+2. Use a Pydantic model for JSON bodies, or Body(embed=True) for single values.
+3. Use Form(...) for form data (requires python-multipart).
+4. Optionally customize the error format with a RequestValidationError handler.
+INCORRECT_CODE:
+[CODE: python]
+@app.post("/users")
+def create_user(email: str):   # expected as query parameter ?email=
+    return {"email": email}
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from pydantic import BaseModel, EmailStr
+class UserCreate(BaseModel):
+    email: EmailStr   # requires: pip install "pydantic[email]"
+    name: str
+
+@app.post("/users", status_code=201)
+def create_user(user: UserCreate):
+    return user
+[/CODE]
+PREVENTION:
+Define request models explicitly, keep frontend types in sync with models, and check /docs during development.
+KEYWORDS:
+422 Unprocessable Entity, RequestValidationError, Field required, FastAPI validation error, loc body, query parameter vs body, Form data, detail
+APPLICABLE_VERSIONS:
+FastAPI with Pydantic v2 (error format shown). Pydantic v1 used "value_error.missing" types.
+SOURCE:
+https://fastapi.tiangolo.com/tutorial/handling-errors/
+https://fastapi.tiangolo.com/tutorial/body/
+==================================================
+ERROR_ID: PYTHON_010
+TECHNOLOGY: Pydantic
+CATEGORY: Pydantic Validation Error
+ERROR_NAME: pydantic ValidationError
+ERROR_MESSAGE:
+pydantic_core._pydantic_core.ValidationError: 1 validation error for User
+age
+  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='abc', input_type=str]
+DESCRIPTION:
+Creating a Pydantic model (directly or through model_validate) failed because input data did not match field types or constraints.
+POSSIBLE_CAUSES:
+1. Wrong types in input data (string where an integer is expected).
+2. Missing required fields.
+3. Constraint violations (Field(gt=0), max_length).
+4. Strict mode disabling type coercion.
+DIAGNOSTIC_STEPS:
+1. Read each error: field name, message and type.
+2. Use err.errors() to get structured details.
+3. Log the input data.
+SOLUTIONS:
+1. Fix or convert input data.
+2. Make fields optional with defaults when appropriate: age: int | None = None.
+3. Catch ValidationError and return a clear message.
+INCORRECT_CODE:
+[CODE: python]
+from pydantic import BaseModel
+class User(BaseModel):
+    name: str
+    age: int
+User(name="Asha", age="abc")   # raises ValidationError
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from pydantic import BaseModel, Field, ValidationError
+class User(BaseModel):
+    name: str
+    age: int = Field(ge=0)
+try:
+    user = User.model_validate({"name": "Asha", "age": "30"})  # "30" coerced to 30 in lax mode
+except ValidationError as err:
+    print(err.errors())
+[/CODE]
+PREVENTION:
+Validate data at system boundaries, write precise type hints and test models with invalid input.
+KEYWORDS:
+pydantic ValidationError, validation error for model, Input should be a valid integer, int_parsing, Field required, model_validate, errors(), Pydantic v2
+APPLICABLE_VERSIONS:
+Pydantic v2 (message format shown). Pydantic v1 messages differ (for example "value is not a valid integer").
+SOURCE:
+https://docs.pydantic.dev/latest/errors/validation_errors/
+https://docs.pydantic.dev/latest/concepts/models/
+==================================================
+ERROR_ID: PYTHON_011
+TECHNOLOGY: Pydantic / FastAPI
+CATEGORY: Pydantic Version Migration
+ERROR_NAME: Pydantic v1 code on Pydantic v2 (orm_mode, .dict())
+ERROR_MESSAGE:
+UserWarning: Valid config keys have changed in V2:
+* 'orm_mode' has been renamed to 'from_attributes'
+PydanticDeprecatedSince20: The `dict` method is deprecated; use `model_dump` instead.
+DESCRIPTION:
+Pydantic v2 renamed many APIs. Old v1 code produces warnings or errors, and some behavior (like reading ORM objects) silently stops working if config is not updated.
+POSSIBLE_CAUSES:
+1. Tutorials or code written for Pydantic v1.
+2. Upgrading FastAPI, which installs Pydantic v2 by default.
+DIAGNOSTIC_STEPS:
+1. Check versions: python -m pip show pydantic fastapi
+2. Search the code for orm_mode, .dict(), .json(), parse_obj, @validator, class Config.
+SOLUTIONS:
+1. Replace v1 APIs with v2 equivalents: orm_mode -> from_attributes, .dict() -> .model_dump(), .json() -> .model_dump_json(), parse_obj -> model_validate, @validator -> @field_validator, class Config -> model_config = ConfigDict(...).
+2. Use the bump-pydantic tool to automate part of the migration.
+INCORRECT_CODE:
+[CODE: python]
+class UserOut(BaseModel):
+    id: int
+    email: str
+    class Config:
+        orm_mode = True
+data = user_out.dict()
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from pydantic import BaseModel, ConfigDict
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    email: str
+data = UserOut.model_validate(db_user).model_dump()
+[/CODE]
+PREVENTION:
+Pin major versions in requirements and read the migration guide before upgrading.
+KEYWORDS:
+Pydantic v2 migration, orm_mode renamed from_attributes, dict deprecated model_dump, PydanticDeprecatedSince20, ConfigDict, field_validator, bump-pydantic
+APPLICABLE_VERSIONS:
+Pydantic 2.x; FastAPI 0.100+ supports Pydantic v2.
+SOURCE:
+https://docs.pydantic.dev/latest/migration/
+==================================================
+ERROR_ID: PYTHON_012
+TECHNOLOGY: Pydantic / FastAPI
+CATEGORY: Environment Variable Configuration
+ERROR_NAME: BaseSettings has been moved to pydantic-settings
+ERROR_MESSAGE:
+pydantic.errors.PydanticImportError: `BaseSettings` has been moved to the `pydantic-settings` package. See https://docs.pydantic.dev/2.x/migration/#basesettings-has-moved-to-pydantic-settings for more details.
+DESCRIPTION:
+In Pydantic v2, settings management (reading environment variables and .env files) is in a separate package.
+POSSIBLE_CAUSES:
+1. Importing BaseSettings from pydantic with Pydantic v2 installed.
+2. pydantic-settings not installed.
+DIAGNOSTIC_STEPS:
+1. Check the Pydantic version: python -m pip show pydantic
+2. Check whether pydantic-settings is installed.
+SOLUTIONS:
+1. Install the package: python -m pip install pydantic-settings
+2. Import from pydantic_settings and configure the .env file with SettingsConfigDict.
+INCORRECT_CODE:
+[CODE: python]
+from pydantic import BaseSettings
+class Settings(BaseSettings):
+    database_url: str
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from pydantic_settings import BaseSettings, SettingsConfigDict
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env")
+    database_url: str
+    debug: bool = False
+settings = Settings()   # raises ValidationError if DATABASE_URL is missing
+[/CODE]
+PREVENTION:
+Keep settings in one module, list pydantic-settings in requirements and validate configuration at startup.
+KEYWORDS:
+BaseSettings moved, pydantic-settings, PydanticImportError, environment variables FastAPI, .env settings, SettingsConfigDict, config management
+APPLICABLE_VERSIONS:
+Pydantic 2.x with pydantic-settings 2.x.
+SOURCE:
+https://docs.pydantic.dev/latest/concepts/pydantic_settings/
+https://fastapi.tiangolo.com/advanced/settings/
+==================================================
+ERROR_ID: PYTHON_013
+TECHNOLOGY: Python asyncio / FastAPI
+CATEGORY: Async and Await Mistake
+ERROR_NAME: coroutine was never awaited
+ERROR_MESSAGE:
+RuntimeWarning: coroutine 'get_user' was never awaited
+(Related: the endpoint returns or serializes a coroutine object, or AttributeError: 'coroutine' object has no attribute 'name')
+DESCRIPTION:
+Calling an async def function creates a coroutine object but does not run it. Without await, the code never executes and the value is not the expected result.
+POSSIBLE_CAUSES:
+1. Missing await before an async function call.
+2. Calling an async function from synchronous code.
+3. Passing an async function where a sync callback is expected.
+DIAGNOSTIC_STEPS:
+1. Read the warning; it names the coroutine.
+2. Enable asyncio debug mode (PYTHONASYNCIODEBUG=1) to get tracebacks for where the coroutine was created.
+SOLUTIONS:
+1. Add await and make the caller async.
+2. From synchronous top-level code, run with asyncio.run(main()).
+INCORRECT_CODE:
+[CODE: python]
+async def get_user(user_id: int):
+    ...
+@app.get("/users/{user_id}")
+async def read_user(user_id: int):
+    user = get_user(user_id)   # coroutine, not a user
+    return user
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+@app.get("/users/{user_id}")
+async def read_user(user_id: int):
+    user = await get_user(user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
+[/CODE]
+PREVENTION:
+Use type checkers (mypy, pyright) and linters that flag unawaited coroutines.
+KEYWORDS:
+coroutine was never awaited, RuntimeWarning coroutine, missing await, async def, coroutine object has no attribute, asyncio debug
+APPLICABLE_VERSIONS:
+Python 3.5+ (async/await); FastAPI all versions.
+SOURCE:
+https://docs.python.org/3/library/asyncio-dev.html#detect-never-awaited-coroutines
+https://docs.python.org/3/library/asyncio-task.html#coroutines
+==================================================
+ERROR_ID: PYTHON_014
+TECHNOLOGY: FastAPI / Python asyncio
+CATEGORY: Async and Await Mistake / Performance
+ERROR_NAME: Blocking calls inside async endpoints
+ERROR_MESSAGE:
+No error message. Symptoms: the whole server stops responding during one slow request, high latency under small load, requests processed one at a time.
+DESCRIPTION:
+async def endpoints run on the event loop. A blocking call (time.sleep, requests.get, a synchronous database driver, heavy CPU work) blocks the loop, so no other request can progress.
+POSSIBLE_CAUSES:
+1. Using requests or a synchronous DB library inside async def.
+2. time.sleep instead of await asyncio.sleep.
+3. CPU-heavy work (image processing, ML inference) in the event loop.
+DIAGNOSTIC_STEPS:
+1. Send two requests at the same time; if the second waits for the first, the loop is blocked.
+2. Search async endpoints for requests., time.sleep and synchronous database sessions.
+SOLUTIONS:
+1. Use async libraries (httpx.AsyncClient, asyncpg, async SQLAlchemy, motor).
+2. If the library is synchronous, declare the endpoint with plain def; FastAPI runs it in a thread pool.
+3. Offload blocking work: await run_in_threadpool(fn) or asyncio.to_thread(fn).
+4. Use a task queue or process pool for heavy CPU work.
+INCORRECT_CODE:
+[CODE: python]
+import requests, time
+@app.get("/weather")
+async def weather():
+    time.sleep(2)
+    return requests.get("https://api.example.com/weather").json()
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+import asyncio, httpx
+@app.get("/weather")
+async def weather():
+    await asyncio.sleep(2)
+    async with httpx.AsyncClient(timeout=10) as client:
+        r = await client.get("https://api.example.com/weather")
+        r.raise_for_status()
+        return r.json()
+[/CODE]
+PREVENTION:
+Use async def only when all I/O inside is awaitable; otherwise use def.
+KEYWORDS:
+blocking event loop, async def requests, time.sleep in async, FastAPI slow, run_in_threadpool, asyncio.to_thread, httpx AsyncClient, def vs async def
+APPLICABLE_VERSIONS:
+FastAPI all versions; asyncio.to_thread requires Python 3.9+.
+SOURCE:
+https://fastapi.tiangolo.com/async/
+https://docs.python.org/3/library/asyncio-task.html#running-in-threads
+==================================================
+ERROR_ID: PYTHON_015
+TECHNOLOGY: Python asyncio
+CATEGORY: Async and Await Mistake
+ERROR_NAME: asyncio.run() cannot be called from a running event loop
+ERROR_MESSAGE:
+RuntimeError: asyncio.run() cannot be called from a running event loop
+DESCRIPTION:
+asyncio.run() creates a new event loop. It cannot be called when an event loop is already running in the same thread (inside FastAPI handlers, Jupyter notebooks, or other async code).
+POSSIBLE_CAUSES:
+1. Calling asyncio.run() inside an async FastAPI endpoint or startup function.
+2. Running asyncio.run() in Jupyter, which already has a running loop.
+3. A synchronous helper that internally calls asyncio.run() being used from async code.
+DIAGNOSTIC_STEPS:
+1. Check whether the calling code is already inside an async function.
+2. In Jupyter, check if the cell runs inside the notebook's loop.
+SOLUTIONS:
+1. Inside async code, use await coro() instead of asyncio.run(coro()).
+2. In Jupyter, use top-level await directly in a cell.
+3. Keep asyncio.run() only at the program entry point.
+INCORRECT_CODE:
+[CODE: python]
+@app.get("/report")
+async def report():
+    data = asyncio.run(fetch_data())   # loop already running
+    return data
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+@app.get("/report")
+async def report():
+    return await fetch_data()
+
+if __name__ == "__main__":
+    asyncio.run(main())   # only at the entry point
+[/CODE]
+PREVENTION:
+Structure code so that only the entry point starts the event loop and everything else awaits.
+KEYWORDS:
+asyncio.run cannot be called from a running event loop, RuntimeError event loop, Jupyter asyncio, nested event loop, await instead of asyncio.run
+APPLICABLE_VERSIONS:
+Python 3.7+ (asyncio.run).
+SOURCE:
+https://docs.python.org/3/library/asyncio-runner.html#asyncio.run
+==================================================
+ERROR_ID: PYTHON_016
+TECHNOLOGY: Python
+CATEGORY: Serialization Error
+ERROR_NAME: Object of type X is not JSON serializable
+ERROR_MESSAGE:
+TypeError: Object of type datetime is not JSON serializable
+TypeError: Object of type ObjectId is not JSON serializable
+TypeError: Object of type Decimal is not JSON serializable
+DESCRIPTION:
+json.dumps (used by Flask jsonify and manual JSON responses) only supports dict, list, str, int, float, bool and None by default.
+POSSIBLE_CAUSES:
+1. Returning datetime, date, Decimal, UUID, set or bytes values.
+2. Returning MongoDB documents with ObjectId values.
+3. Returning ORM model objects directly.
+DIAGNOSTIC_STEPS:
+1. Read the type named in the message.
+2. Print the data structure before serialization.
+SOLUTIONS:
+1. Convert values: dt.isoformat(), str(object_id), float(decimal) or str(decimal), list(set_value).
+2. In FastAPI, return Pydantic models or use jsonable_encoder, which handles datetime, UUID and more.
+3. Provide a default function to json.dumps.
+INCORRECT_CODE:
+[CODE: python]
+import json, datetime
+json.dumps({"created": datetime.datetime.now()})
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+import json, datetime
+from decimal import Decimal
+def to_json(value):
+    if isinstance(value, (datetime.date, datetime.datetime)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    raise TypeError(f"Unsupported type {type(value).__name__}")
+json.dumps({"created": datetime.datetime.now(), "price": Decimal("9.99")}, default=to_json)
+# FastAPI: from fastapi.encoders import jsonable_encoder
+[/CODE]
+PREVENTION:
+Use response schemas (Pydantic models) for API output and avoid returning raw ORM or database objects.
+KEYWORDS:
+not JSON serializable, TypeError datetime, ObjectId serializable, Decimal JSON, json.dumps default, jsonable_encoder, isoformat, serialization error
+APPLICABLE_VERSIONS:
+Python 3.x; FastAPI and Flask all versions.
+SOURCE:
+https://docs.python.org/3/library/json.html#json.dumps
+https://fastapi.tiangolo.com/tutorial/encoder/
+==================================================
+ERROR_ID: PYTHON_017
+TECHNOLOGY: Flask
+CATEGORY: Flask Runtime Error
+ERROR_NAME: Working outside of application context
+ERROR_MESSAGE:
+RuntimeError: Working outside of application context.
+This typically means that you attempted to use functionality that needed the current application. To solve this, set up an application context with app.app_context().
+DESCRIPTION:
+Code used current_app, g or extensions such as Flask-SQLAlchemy (db.session, db.create_all) outside of a request or application context.
+POSSIBLE_CAUSES:
+1. Calling db.create_all() at module level or in a script without app.app_context().
+2. Using current_app in background threads or scheduled jobs.
+3. Using the application factory pattern and accessing extensions before an app exists.
+DIAGNOSTIC_STEPS:
+1. Find the line in the traceback that touches current_app, g or db.
+2. Check whether it runs during a request or outside one (startup scripts, threads, tests).
+SOLUTIONS:
+1. Wrap the code in with app.app_context():
+2. Pass the app object to background workers and push a context there.
+3. In tests, use the app fixture and app.app_context() or test_client().
+INCORRECT_CODE:
+[CODE: python]
+from app import db
+db.create_all()   # outside application context
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from app import create_app, db
+app = create_app()
+with app.app_context():
+    db.create_all()
+[/CODE]
+PREVENTION:
+Use the application factory pattern consistently and perform setup tasks inside an application context or CLI commands.
+KEYWORDS:
+Working outside of application context, app_context, Flask-SQLAlchemy create_all, current_app, RuntimeError Flask, application factory, Working outside of request context
+APPLICABLE_VERSIONS:
+Flask 2.x and 3.x; Flask-SQLAlchemy 3.x requires an app context for db operations.
+SOURCE:
+https://flask.palletsprojects.com/en/stable/appcontext/
+https://flask-sqlalchemy.readthedocs.io/en/stable/contexts/
+==================================================
+ERROR_ID: PYTHON_018
+TECHNOLOGY: FastAPI / Flask
+CATEGORY: API Configuration / CORS
+ERROR_NAME: CORS errors with FastAPI or Flask backends
+ERROR_MESSAGE:
+Access to fetch at 'http://127.0.0.1:8000/items' from origin 'http://localhost:5173' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.
+DESCRIPTION:
+The browser blocks responses from a backend on a different origin unless the backend sends CORS headers. FastAPI and Flask do not send them by default.
+POSSIBLE_CAUSES:
+1. CORSMiddleware (FastAPI) or Flask-CORS not configured.
+2. Origin mismatch: localhost and 127.0.0.1 are different origins; ports must match.
+3. allow_origins=["*"] combined with allow_credentials=True (browsers reject wildcard origins with credentials).
+4. Server error responses before CORS headers are added appear as CORS errors.
+DIAGNOSTIC_STEPS:
+1. Check the response headers in browser DevTools Network.
+2. Compare the frontend origin exactly with the allowed origins.
+3. Check server logs for exceptions.
+SOLUTIONS:
+1. FastAPI: add CORSMiddleware with explicit origins.
+2. Flask: pip install flask-cors and configure CORS(app, origins=[...]).
+3. List both http://localhost:5173 and http://127.0.0.1:5173 if both are used.
+INCORRECT_CODE:
+[CODE: python]
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True)
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from fastapi.middleware.cors import CORSMiddleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "https://app.example.com"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+# Flask:
+# from flask_cors import CORS
+# CORS(app, origins=["http://localhost:5173"], supports_credentials=True)
+[/CODE]
+PREVENTION:
+Keep allowed origins in environment settings per environment and avoid wildcards in production.
+KEYWORDS:
+FastAPI CORS, CORSMiddleware, Flask-CORS, blocked by CORS policy, allow_origins, allow_credentials wildcard, localhost vs 127.0.0.1
+APPLICABLE_VERSIONS:
+FastAPI all versions (Starlette CORSMiddleware); Flask-CORS 3.x and later.
+SOURCE:
+https://fastapi.tiangolo.com/tutorial/cors/
+https://flask-cors.readthedocs.io/en/latest/
+==================================================
+ERROR_ID: PYTHON_019
+TECHNOLOGY: Flask / FastAPI
+CATEGORY: API Routing Error
+ERROR_NAME: 405 Method Not Allowed
+ERROR_MESSAGE:
+Flask: 405 Method Not Allowed: The method is not allowed for the requested URL.
+FastAPI: {"detail":"Method Not Allowed"}
+DESCRIPTION:
+The URL matches a route, but the route does not accept the HTTP method used by the client.
+POSSIBLE_CAUSES:
+1. Flask routes accept only GET (plus HEAD and OPTIONS) unless methods=["POST"] is specified.
+2. Client uses POST while the FastAPI route is decorated with @app.get.
+3. HTML form submits POST to a GET-only route.
+DIAGNOSTIC_STEPS:
+1. Check the method in the browser Network tab or client code.
+2. Check the route decorator and its methods.
+3. FastAPI: check /docs for the defined method.
+SOLUTIONS:
+1. Flask: @app.route("/login", methods=["GET", "POST"]) or @app.post("/login") (Flask 2.0+).
+2. FastAPI: use the decorator matching the client method (@app.post, @app.put).
+INCORRECT_CODE:
+[CODE: python]
+@app.route("/login")
+def login():
+    data = request.get_json()
+    return {"ok": True}
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from flask import request, jsonify
+@app.post("/login")
+def login():
+    data = request.get_json(silent=True) or {}
+    if not data.get("email"):
+        return jsonify(error="email required"), 400
+    return jsonify(ok=True)
+[/CODE]
+PREVENTION:
+Define methods explicitly for every route and keep an API specification shared with the frontend.
+KEYWORDS:
+405 Method Not Allowed, Flask methods POST, route method mismatch, FastAPI Method Not Allowed, app.post, request.get_json
+APPLICABLE_VERSIONS:
+Flask 2.0+ for @app.post shortcut; FastAPI all versions.
+SOURCE:
+https://flask.palletsprojects.com/en/stable/quickstart/#http-methods
+https://fastapi.tiangolo.com/tutorial/first-steps/#operation
+==================================================
+ERROR_ID: PYTHON_020
+TECHNOLOGY: Python
+CATEGORY: Environment Variable Configuration
+ERROR_NAME: KeyError or None for environment variables
+ERROR_MESSAGE:
+KeyError: 'DATABASE_URL'
+(or os.getenv("DATABASE_URL") returns None, leading to errors like AttributeError: 'NoneType' object has no attribute 'startswith')
+DESCRIPTION:
+The environment variable is not set in the process environment. Python does not read .env files automatically.
+POSSIBLE_CAUSES:
+1. .env file not loaded (python-dotenv or pydantic-settings not used).
+2. load_dotenv() called after the variable is read.
+3. Running from another directory so .env is not found.
+4. Variable not configured in the deployment platform.
+DIAGNOSTIC_STEPS:
+1. Print whether the variable exists (not its value): print("DATABASE_URL" in os.environ)
+2. Check the .env location and syntax (KEY=value, no spaces around =).
+3. Windows PowerShell: $env:DATABASE_URL ; Linux: echo $DATABASE_URL
+SOLUTIONS:
+1. Use python-dotenv at the top of the entry point: from dotenv import load_dotenv; load_dotenv()
+2. Use pydantic-settings for typed, validated settings.
+3. Set variables temporarily: PowerShell $env:DATABASE_URL="..." ; Linux export DATABASE_URL="..."
+4. Fail fast with a clear message when required variables are missing.
+INCORRECT_CODE:
+[CODE: python]
+import os
+DATABASE_URL = os.environ["DATABASE_URL"]   # KeyError if not set
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+import os
+from dotenv import load_dotenv
+load_dotenv()   # reads .env from the current directory or parents
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL is not set. Add it to .env or the environment.")
+[/CODE]
+PREVENTION:
+Centralize configuration, commit a .env.example without secrets and add .env to .gitignore.
+KEYWORDS:
+KeyError environment variable, os.getenv None, os.environ, python-dotenv, load_dotenv, .env not loaded, DATABASE_URL missing, configuration
+APPLICABLE_VERSIONS:
+Python 3.x; python-dotenv 1.x.
+SOURCE:
+https://docs.python.org/3/library/os.html#os.environ
+https://pypi.org/project/python-dotenv/
+==================================================
+ERROR_ID: PYTHON_021
+TECHNOLOGY: Python / SQLAlchemy / PostgreSQL
+CATEGORY: Database Connectivity
+ERROR_NAME: OperationalError: connection refused
+ERROR_MESSAGE:
+sqlalchemy.exc.OperationalError: (psycopg2.OperationalError) connection to server at "localhost" (127.0.0.1), port 5432 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+DESCRIPTION:
+SQLAlchemy could not open a connection to the database server.
+POSSIBLE_CAUSES:
+1. Database server not running.
+2. Wrong host, port, user, password or database name in the URL.
+3. Inside Docker, "localhost" refers to the container itself.
+4. Password authentication failed (different message: password authentication failed for user).
+5. Firewall or cloud database access restrictions.
+DIAGNOSTIC_STEPS:
+1. Check the service: Windows Get-Service *postgres* ; Linux sudo systemctl status postgresql
+2. Test with psql: psql "postgresql://user@127.0.0.1:5432/dbname"
+3. Check the port: Windows Test-NetConnection 127.0.0.1 -Port 5432 ; Linux nc -zv 127.0.0.1 5432
+SOLUTIONS:
+1. Start the database service.
+2. Correct the database URL; URL-encode special characters in the password (urllib.parse.quote_plus).
+3. In Docker Compose, use the service name as host (postgresql+psycopg2://user:pass@db:5432/app).
+4. Use pool_pre_ping=True to recover from dropped connections.
+INCORRECT_CODE:
+[CODE: python]
+engine = create_engine("postgresql://user:p@ss@localhost/app")   # unencoded @ in password
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+import os
+from sqlalchemy import create_engine, text
+engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
+with engine.connect() as conn:
+    conn.execute(text("SELECT 1"))
+[/CODE]
+PREVENTION:
+Store the URL in environment variables, check connectivity at startup and use health checks for database containers.
+KEYWORDS:
+OperationalError, connection refused, psycopg2, Is the server running, port 5432, SQLAlchemy create_engine, database URL, pool_pre_ping, docker localhost
+APPLICABLE_VERSIONS:
+SQLAlchemy 1.4 and 2.x with psycopg2 or psycopg 3.
+SOURCE:
+https://docs.sqlalchemy.org/en/20/errors.html#operationalerror
+https://docs.sqlalchemy.org/en/20/core/engines.html#database-urls
+==================================================
+ERROR_ID: PYTHON_022
+TECHNOLOGY: Python / SQLAlchemy
+CATEGORY: Database Connectivity / ORM Session
+ERROR_NAME: DetachedInstanceError
+ERROR_MESSAGE:
+sqlalchemy.orm.exc.DetachedInstanceError: Instance <User at 0x7f3a...> is not bound to a Session; attribute refresh operation cannot proceed
+sqlalchemy.orm.exc.DetachedInstanceError: Parent instance <User at 0x7f3a...> is not bound to a Session; lazy load operation of attribute 'posts' cannot proceed
+DESCRIPTION:
+An ORM object was used after its Session was closed, and SQLAlchemy needed the session to load expired attributes or lazy relationships.
+POSSIBLE_CAUSES:
+1. Accessing a lazy relationship after the session closes (for example during response serialization).
+2. expire_on_commit=True (default) expires attributes after commit; the session closes before they are read.
+3. Returning ORM objects from a function that uses with Session() as session.
+DIAGNOSTIC_STEPS:
+1. Identify which attribute access triggers the error.
+2. Check where the session is closed relative to where the object is used.
+SOLUTIONS:
+1. Load needed relationships eagerly: select(User).options(selectinload(User.posts)).
+2. Keep the session open for the whole request (FastAPI dependency with yield).
+3. Convert to Pydantic models or dicts before the session closes.
+4. Use sessionmaker(expire_on_commit=False) when objects are used after commit.
+INCORRECT_CODE:
+[CODE: python]
+def get_user(user_id):
+    with Session(engine) as session:
+        return session.get(User, user_id)
+user = get_user(1)
+print(user.posts)   # lazy load after session closed
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+def get_user(user_id):
+    with Session(engine) as session:
+        stmt = select(User).options(selectinload(User.posts)).where(User.id == user_id)
+        return session.scalars(stmt).first()
+[/CODE]
+PREVENTION:
+Use one session per request, eager-load relationships needed for responses and return schema objects from data-access functions.
+KEYWORDS:
+DetachedInstanceError, not bound to a Session, lazy load operation cannot proceed, expire_on_commit, selectinload, SQLAlchemy session closed, FastAPI get_db
+APPLICABLE_VERSIONS:
+SQLAlchemy 1.4 and 2.x.
+SOURCE:
+https://docs.sqlalchemy.org/en/20/errors.html#error-bhk3
+https://docs.sqlalchemy.org/en/20/orm/queryguide/relationships.html
+==================================================
+ERROR_ID: PYTHON_023
+TECHNOLOGY: Python
+CATEGORY: Python Runtime Error / Syntax
+ERROR_NAME: IndentationError / TabError
+ERROR_MESSAGE:
+IndentationError: expected an indented block after 'if' statement on line 3
+IndentationError: unexpected indent
+TabError: inconsistent use of tabs and spaces in indentation
+DESCRIPTION:
+Python uses indentation to define code blocks. Missing, extra or mixed tab/space indentation causes the file to fail before it runs.
+POSSIBLE_CAUSES:
+1. Empty block after if, for, def or class.
+2. Copy-pasted code with different indentation.
+3. Mixing tabs and spaces in the same block.
+DIAGNOSTIC_STEPS:
+1. Go to the reported line and the line above it.
+2. Enable "render whitespace" in the editor to see tabs vs spaces.
+3. Run: python -m tabnanny file.py to detect ambiguous indentation.
+SOLUTIONS:
+1. Use 4 spaces per level (PEP 8) and convert tabs to spaces in the editor.
+2. Use pass for intentionally empty blocks.
+3. Format code automatically with a formatter such as Black or Ruff.
+INCORRECT_CODE:
+[CODE: python]
+def handler(event):
+if event:
+    return True
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+def handler(event):
+    if event:
+        return True
+    return False
+
+def todo():
+    pass
+[/CODE]
+PREVENTION:
+Configure the editor to insert spaces for tabs and run an automatic formatter on save.
+KEYWORDS:
+IndentationError, expected an indented block, unexpected indent, TabError, inconsistent use of tabs and spaces, PEP 8, tabnanny, Black formatter
+APPLICABLE_VERSIONS:
+Python 3.x. Detailed "after 'if' statement on line N" messages appear in Python 3.10+.
+SOURCE:
+https://docs.python.org/3/reference/lexical_analysis.html#indentation
+https://docs.python.org/3/library/exceptions.html#IndentationError
+https://peps.python.org/pep-0008/#indentation
+==================================================
+ERROR_ID: PYTHON_024
+TECHNOLOGY: Python
+CATEGORY: Python Runtime Error
+ERROR_NAME: 'NoneType' object is not subscriptable / has no attribute
+ERROR_MESSAGE:
+TypeError: 'NoneType' object is not subscriptable
+AttributeError: 'NoneType' object has no attribute 'email'
+DESCRIPTION:
+The code used indexing or attribute access on a value that is None.
+POSSIBLE_CAUSES:
+1. A database query returned no result (session.get, .first(), find_one).
+2. A function has no return statement on some paths and returns None implicitly.
+3. In-place methods return None (list.sort(), list.append(), dict.update()), and their result was assigned.
+4. request.get_json() returned None because the request has no JSON body.
+DIAGNOSTIC_STEPS:
+1. Read the traceback line and identify which variable is None.
+2. Print the value and check the function that produced it.
+SOLUTIONS:
+1. Check for None and return a 404 or a clear error.
+2. Ensure all function paths return values.
+3. Use sorted(items) instead of assigning items.sort().
+INCORRECT_CODE:
+[CODE: python]
+user = session.get(User, user_id)
+return {"email": user.email}   # user may be None
+items = items.sort()           # items becomes None
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from fastapi import HTTPException
+user = session.get(User, user_id)
+if user is None:
+    raise HTTPException(status_code=404, detail="User not found")
+items = sorted(items)
+return {"email": user.email}
+[/CODE]
+PREVENTION:
+Use type hints with Optional and a type checker (mypy, pyright) to catch possible None values.
+KEYWORDS:
+NoneType object is not subscriptable, NoneType has no attribute, None check, query returned None, list.sort returns None, Optional type hint, AttributeError
+APPLICABLE_VERSIONS:
+Python 3.x.
+SOURCE:
+https://docs.python.org/3/library/exceptions.html#TypeError
+https://docs.python.org/3/library/exceptions.html#AttributeError
+https://docs.python.org/3/library/stdtypes.html#list.sort
+==================================================
+ERROR_ID: PYTHON_025
+TECHNOLOGY: FastAPI
+CATEGORY: Serialization Error / Response Validation
+ERROR_NAME: ResponseValidationError (response_model mismatch)
+ERROR_MESSAGE:
+fastapi.exceptions.ResponseValidationError: 1 validation errors:
+  {'type': 'missing', 'loc': ('response', 'email'), 'msg': 'Field required', 'input': {...}}
+(Client receives 500 Internal Server Error)
+DESCRIPTION:
+FastAPI validates returned data against the endpoint's response_model or return type annotation. If the returned data does not match, it raises ResponseValidationError and responds with 500.
+POSSIBLE_CAUSES:
+1. Returned dict missing fields declared in the response model.
+2. Returning ORM objects without from_attributes=True in the Pydantic model config.
+3. Returning a list when the model is a single object (or the reverse).
+4. None values for non-optional fields.
+DIAGNOSTIC_STEPS:
+1. Read the server log for "loc": ('response', ...) to find the field.
+2. Print the object returned by the endpoint.
+3. Compare it with the response model.
+SOLUTIONS:
+1. Return data matching the model or make fields Optional with defaults.
+2. Enable ORM mode: model_config = ConfigDict(from_attributes=True).
+3. Use list[UserOut] for lists.
+INCORRECT_CODE:
+[CODE: python]
+class UserOut(BaseModel):
+    id: int
+    email: str
+@app.get("/users", response_model=UserOut)
+def list_users():
+    return [{"id": 1, "email": "a@example.com"}]   # list vs single object
+[/CODE]
+CORRECT_CODE:
+[CODE: python]
+from pydantic import BaseModel, ConfigDict
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    email: str
+@app.get("/users", response_model=list[UserOut])
+def list_users(db: Session = Depends(get_db)):
+    return db.scalars(select(User)).all()
+[/CODE]
+PREVENTION:
+Define response models for every endpoint, write tests for responses and keep ORM and schema fields aligned.
+KEYWORDS:
+ResponseValidationError, response_model, FastAPI 500 error, response validation, from_attributes, list response model, Field required response
+APPLICABLE_VERSIONS:
+FastAPI 0.100+ with Pydantic v2 (ResponseValidationError class). Older versions raised a generic ValidationError.
+SOURCE:
+https://fastapi.tiangolo.com/tutorial/response-model/
+https://fastapi.tiangolo.com/tutorial/handling-errors/
+==================================================
